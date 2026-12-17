@@ -1,13 +1,14 @@
 {
   "name": "software-engineering-harness",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "files": {
     ".harness/check.mjs": "0a5a87cb3283bd61c9ece8d59da8f94c9f044ce19ffa610bf006ad08e59504fd",
     ".harness/hook.mjs": "79614a392d232858e7e21b5340917bede66c060b5c959683cdae7d2467ae1ceb",
     ".harness/browser.mjs": "93d54537510c368ce7e56ba52a3661fba6e817481616cac69063586982e884bf",
     ".harness/browser-check.mjs": "66a86d829eaa073f8d41671fecd01188925cb3e3a5f1f372e5ff22742c873e65",
-    ".harness/run.mjs": "fb3c52e2f9514cb476b09e91c13d6dd9ef3bf6cc2a08037d246c3a9cae1d7085",
+    ".harness/run.mjs": "36229f66c9d079f922a1593cb6d8b137ee51f036ee308f9a2b522ca758da74b1",
     ".harness/architecture.mjs": "a1f77d1fd320cc567012da2f54675bf088d5525605f23684e17a7b577ce1c3ce",
-    ".harness/visual.mjs": "b680682ff8687fa33fc022a99864eed0471d3eb797e3c7e7ee0b00193e8e2a4f"
+    ".harness/visual.mjs": "b680682ff8687fa33fc022a99864eed0471d3eb797e3c7e7ee0b00193e8e2a4f",
+    ".harness/performance.mjs": "a5b496c4b274ab538560830f462d59d73257f6302b84d345bc6f4471f15594d1"
   }
 }

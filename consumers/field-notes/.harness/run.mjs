@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { architectureCheck } from "./architecture.mjs";
 import { browserCheck } from "./browser-check.mjs";
 import { check } from "./check.mjs";
+import { performanceCheck } from "./performance.mjs";
 import { visualCheck } from "./visual.mjs";
 
 const checks = [
@@ -10,6 +11,7 @@ const checks = [
   ["browser", (root) => browserCheck(root)],
   ["architecture", (root) => architectureCheck(root)],
   ["visual", (root) => visualCheck(root)],
+  ["performance", (root) => performanceCheck(root)],
 ];
 
 export async function runChecks(root) {
