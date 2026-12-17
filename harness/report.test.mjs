@@ -14,6 +14,11 @@ test("the instruction files match and name every check", () => {
   const agents = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf8");
   const template = fs.readFileSync(path.join(repo, "harness", "agents.md"), "utf8");
   if (agents !== template) throw new Error("AGENTS.md drifted from harness/agents.md");
+  const cloud = fs.readFileSync(path.join(repo, ".cursor", "CLOUD.md"), "utf8");
+  const cloudTemplate = fs.readFileSync(path.join(repo, "harness", "cloud.md"), "utf8");
+  if (cloud !== cloudTemplate || !cloud.includes("cloud-entry: software-engineering-harness@0.11.0")) {
+    throw new Error(".cursor/CLOUD.md drifted from harness/cloud.md");
+  }
   if (checkNames().join() !== CHECK_NAMES.join()) throw new Error(`checks drifted: ${checkNames().join()}`);
 });
 

@@ -76,4 +76,6 @@ writeFile(hooksDest, `${JSON.stringify(hooks, null, 2)}\n`);
 writeFile(path.join(root, "harness.lock"), `${JSON.stringify({ name: HARNESS_NAME, version, files }, null, 2)}\n`);
 const agentsDest = path.join(root, "AGENTS.md");
 if (!fs.existsSync(agentsDest)) fs.copyFileSync(path.join(here, "agents.md"), agentsDest);
+const cloudDest = path.join(root, ".cursor", "CLOUD.md");
+if (!fs.existsSync(cloudDest)) fs.copyFileSync(path.join(here, "cloud.md"), cloudDest);
 if (!fs.existsSync(path.join(root, "engineering-report.md"))) writeReport(root);

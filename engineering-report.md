@@ -39,6 +39,7 @@
   "entryPoints": [
     "AGENTS.md",
     "engineering-report.md",
+    ".cursor/CLOUD.md",
     ".cursor/rules/repeated-mistakes.mdc",
     ".cursor/environment.json",
     ".cursor/hooks.json",
