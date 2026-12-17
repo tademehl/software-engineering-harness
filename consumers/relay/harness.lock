@@ -20,7 +20,7 @@
     ".harness/release.mjs": "fae4f97d78e71bf02b21ae452abf8c7aa7187fb5311df52e29b4aca9d985e013",
     ".harness/audit.mjs": "60bad2f4497cd07a17e301435ddfdb4f6f305c31343b2981d9fb95079e20e09a",
     ".harness/qualify.mjs": "ba309170350fb68c1eb9c07e241798c6d9313bd8b7e90fbfe7a1d197fa9ffd02",
-    ".harness/report.mjs": "989944e06a88e96498851142553317498d5eacf308de11d073d0b9b013fdc023",
+    ".harness/report.mjs": "71fa2f7db6b48b3e0aaadc635d58f54f53ceb618ba0067cd2953a81e7af21e96",
     ".harness/gitleaks.toml": "c8715959c5919d9167234bf94af5b16b84a94c89f680d1054e4e917d21bc9c51",
     ".harness/vendor/axe.min.js": "880970c081707360e64f34cea25ff91892f5bc95675b0776925b9709dd8a68bb",
     ".harness/vendor/axe.LICENSE": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e"

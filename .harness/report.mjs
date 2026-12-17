@@ -151,7 +151,21 @@ export function reportCheck(root) {
   const start = text.indexOf(BEGIN);
   const end = text.indexOf(END);
   if (start < 0 || end < start) lines.push("report: verified section is missing");
-  else if (text.slice(start, end + END.length) !== renderVerified(resolved)) lines.push("report: verified section does not match git");
+  else if (text.slice(start, end + END.length) !== renderVerified(resolved)) {
+    let committed = null;
+    try {
+      committed = JSON.parse(text.slice(start + BEGIN.length, end));
+    } catch {
+      committed = null;
+    }
+    const live = verifiedFacts(resolved);
+    const keys = committed
+      ? [...new Set([...Object.keys(committed), ...Object.keys(live)])].filter(
+          (key) => JSON.stringify(committed[key]) !== JSON.stringify(live[key]),
+        )
+      : [];
+    lines.push(keys.length === 0 ? "report: verified section does not match git" : `report: verified section does not match git: ${keys.join(", ")}`);
+  }
   const judgmentAt = text.indexOf("\n## Judgment\n");
   if (judgmentAt < 0) lines.push("report: judgment section is missing");
   else {
@@ -181,7 +195,10 @@ export function ciCheck(root) {
     encoding: "utf8",
     timeout: 20000,
   });
-  if (result.status !== 0) return { ok: false, status: "fail", lines: ["ci: gh did not return a result"] };
+  if (result.status !== 0) {
+    const detail = `${result.error?.message || ""} ${result.stderr || ""}`.replace(/\s+/g, " ").trim().slice(0, 140);
+    return { ok: false, status: "fail", lines: [`ci: gh did not return a result${detail ? `: ${detail}` : ""}`] };
+  }
   const runs = result.stdout.split("\n").filter(Boolean).map((line) => {
     const [name, status, conclusion] = line.split("\t");
     return { name, status, conclusion };
