@@ -165,7 +165,7 @@ export async function openPage(root, fn) {
       `--user-data-dir=${profile}`,
       "about:blank",
     ],
-    { stdio: "ignore" },
+    { stdio: "ignore", detached: true },
   );
   let client;
   try {
@@ -235,11 +235,23 @@ export async function openPage(root, fn) {
     } catch {
       // The socket may already be closed.
     }
-    chrome.kill("SIGKILL");
+    try {
+      process.kill(-chrome.pid, "SIGKILL");
+    } catch {
+      chrome.kill("SIGKILL");
+    }
     if (chrome.exitCode === null && chrome.signalCode === null) {
       await new Promise((resolve) => chrome.once("exit", resolve));
     }
     await new Promise((resolve) => server.close(resolve));
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 50 });
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      try {
+        fs.rmSync(profile, { recursive: true, force: true });
+        break;
+      } catch (error) {
+        if (attempt === 9) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    }
   }
 }

@@ -14,6 +14,7 @@ const copies = [
   ["browser-check.mjs", path.join(".harness", "browser-check.mjs")],
   ["run.mjs", path.join(".harness", "run.mjs")],
   ["architecture.mjs", path.join(".harness", "architecture.mjs")],
+  ["visual.mjs", path.join(".harness", "visual.mjs")],
 ];
 
 const hooks = {
