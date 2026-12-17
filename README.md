@@ -10,7 +10,7 @@ Requires Node.js 22 or newer. From a checkout of the version you want:
 node harness/adopt.mjs /path/to/project
 ```
 
-This writes `harness.lock`, copies the design-slot check into `.harness/`, copies `.cursor/rules/repeated-mistakes.mdc`, and registers a `stop` hook in `.cursor/hooks.json`.
+This writes `harness.lock`, copies the checks into `.harness/`, copies `.cursor/rules/repeated-mistakes.mdc`, and registers a `stop` hook in `.cursor/hooks.json`.
 
 Put references, tokens, and components in the project's `design/` directory. A token file (`tokens.css`, `tokens.json`, `*.tokens.css`, `*.tokens.json`) outside `design/` fails the check. To allow one path on purpose, add `{ "path", "id" }` to the `allow` array in `design/exceptions.json`.
 
@@ -32,6 +32,7 @@ This deletes the pin, `.harness/`, the harness rule, and the hook this harness w
 
 ```
 node .harness/check.mjs
+node .harness/browser-check.mjs
 ```
 
-Exit 0 when the pinned check matches `harness.lock` and every token file is in `design/` or listed in `design/exceptions.json`. Exit 1 otherwise.
+`check.mjs` exits 0 when the pinned files match `harness.lock` and every token file is in `design/` or listed in `design/exceptions.json`. `browser-check.mjs` opens `src/index.html` in Chrome when the project has a `src/` directory. The page needs a non-empty title, a `data-check="reveal"` control, and a `data-check="result"` element that becomes visible when that control is clicked.

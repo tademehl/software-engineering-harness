@@ -4,7 +4,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HARNESS_NAME = "software-engineering-harness";
-const PINNED = [".harness/check.mjs", ".harness/hook.mjs"];
 const SKIP_DIRECTORIES = new Set([".git", "node_modules", ".harness"]);
 
 export function isTokenFile(name) {
@@ -48,7 +47,7 @@ function pinErrors(root, lock) {
   const files = lock.files;
   if (!files || typeof files !== "object") return ["harness.lock is missing file hashes"];
   const errors = [];
-  for (const rel of PINNED) {
+  for (const rel of Object.keys(files)) {
     const full = path.join(root, rel);
     if (!fs.existsSync(full)) {
       errors.push(`pin missing: ${rel}`);

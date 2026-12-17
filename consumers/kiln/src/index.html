@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kiln log</title>
+    <link rel="stylesheet" href="../design/components/log.css" />
+  </head>
+  <body>
+    <h1>Kiln log</h1>
+    <button type="button" data-check="reveal">Record the firing</button>
+    <dl>
+      <dt>Cone</dt>
+      <dd data-check="result" hidden>06</dd>
+    </dl>
+    <script>
+      document.querySelector('[data-check="reveal"]').addEventListener("click", () => {
+        document.querySelector('[data-check="result"]').hidden = false;
+      });
+    </script>
+  </body>
+</html>

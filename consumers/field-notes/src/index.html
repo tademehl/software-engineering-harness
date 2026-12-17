@@ -6,6 +6,12 @@
     <link rel="stylesheet" href="../design/components/note.css" />
   </head>
   <body>
-    <p class="note">A local note.</p>
+    <button type="button" data-check="reveal">Show the note</button>
+    <p class="note" data-check="result" hidden>A local note.</p>
+    <script>
+      document.querySelector('[data-check="reveal"]').addEventListener("click", () => {
+        document.querySelector('[data-check="result"]').hidden = false;
+      });
+    </script>
   </body>
 </html>

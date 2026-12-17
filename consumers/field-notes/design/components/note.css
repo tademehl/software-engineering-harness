@@ -1,7 +1,13 @@
 @import "../tokens.css";
 
-.note {
+body {
+  margin: 1.5rem;
   color: var(--color-ink);
   background: var(--color-paper);
+  font-family: var(--font-body);
+}
+
+.note {
+  color: var(--color-ink);
   font-family: var(--font-body);
 }

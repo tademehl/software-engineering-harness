@@ -10,6 +10,8 @@ const ruleRel = path.join(".cursor", "rules", "repeated-mistakes.mdc");
 const copies = [
   ["check.mjs", path.join(".harness", "check.mjs")],
   ["hook.mjs", path.join(".harness", "hook.mjs")],
+  ["browser.mjs", path.join(".harness", "browser.mjs")],
+  ["browser-check.mjs", path.join(".harness", "browser-check.mjs")],
 ];
 
 const hooks = {
@@ -69,10 +71,22 @@ if (fs.existsSync(hooksDest)) {
 }
 
 const files = {};
+const keep = new Set();
 for (const [sourceName, rel] of copies) {
   const contents = fs.readFileSync(path.join(here, sourceName));
+  const posix = rel.split(path.sep).join("/");
   writeFile(path.join(root, rel), contents);
-  files[rel.split(path.sep).join("/")] = sha256(contents);
+  files[posix] = sha256(contents);
+  keep.add(posix);
+}
+const harnessDir = path.join(root, ".harness");
+if (fs.existsSync(harnessDir)) {
+  for (const name of fs.readdirSync(harnessDir)) {
+    const rel = `.harness/${name}`;
+    if (!keep.has(rel) && fs.statSync(path.join(harnessDir, name)).isFile()) {
+      fs.unlinkSync(path.join(harnessDir, name));
+    }
+  }
 }
 
 writeFile(ruleDest, rule);

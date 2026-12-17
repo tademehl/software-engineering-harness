@@ -35,7 +35,7 @@ if (fs.existsSync(rule) && !fs.readFileSync(rule, "utf8").includes("software-eng
 const hooks = path.join(root, ".cursor", "hooks.json");
 if (fs.existsSync(hooks) && !ownedHooks(hooks)) fail("refusing to remove .cursor/hooks.json");
 
-for (const rel of [".harness/check.mjs", ".harness/hook.mjs"]) {
+for (const rel of Object.keys(lock.files ?? {})) {
   const file = path.join(root, rel);
   if (fs.existsSync(file)) fs.unlinkSync(file);
 }

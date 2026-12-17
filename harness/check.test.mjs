@@ -26,8 +26,8 @@ function sha256(file) {
   return crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
-test("the clean repository and the second consumer pass", () => {
-  for (const rel of [".", "consumers/field-notes"]) {
+test("the clean repository and both consumers pass", () => {
+  for (const rel of [".", "consumers/field-notes", "consumers/kiln"]) {
     const result = run([".harness/check.mjs"], path.join(repo, rel));
     if (result.status !== 0) {
       throw new Error(`${rel} failed\n${result.stderr}`);
@@ -36,7 +36,7 @@ test("the clean repository and the second consumer pass", () => {
 });
 
 test("the adopted copies match the harness source and the lock", () => {
-  for (const rel of [".", "consumers/field-notes"]) {
+  for (const rel of [".", "consumers/field-notes", "consumers/kiln"]) {
     const root = path.join(repo, rel);
     const lock = JSON.parse(fs.readFileSync(path.join(root, "harness.lock"), "utf8"));
     if (lock.version !== fs.readFileSync(path.join(repo, "VERSION"), "utf8").trim()) {
@@ -104,8 +104,12 @@ test("a nested project keeps its own design slot", () => {
 test("the second consumer is a separate design slot", () => {
   const consumer = path.join(repo, "consumers", "field-notes");
   const tokens = fs.readFileSync(path.join(consumer, "design", "tokens.css"), "utf8");
+  const kiln = fs.readFileSync(path.join(repo, "consumers", "kiln", "design", "tokens.css"), "utf8");
   if (!tokens.includes("--color-ink") || !tokens.includes("--color-paper")) {
     throw new Error("field-notes design slot has no local tokens");
+  }
+  if (!kiln.includes("--log-ink") || kiln.includes("--color-ink") || kiln.includes("--color-paper")) {
+    throw new Error("kiln design slot is not independent of field-notes");
   }
   const rootTokens = path.join(repo, "design", "tokens.css");
   if (fs.existsSync(rootTokens)) throw new Error("the harness project design slot must not carry the sample look");
