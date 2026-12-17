@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARNESS_NAME, HARNESS_VERSION, HOOK_COMMAND, REQUIRED_FILES } from "./manifest.mjs";
+import { writeReport } from "./report.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, "..");
@@ -73,3 +74,6 @@ for (const rel of REQUIRED_FILES) {
 for (const [rel, contents] of pending) writeFile(path.join(root, rel), contents);
 writeFile(hooksDest, `${JSON.stringify(hooks, null, 2)}\n`);
 writeFile(path.join(root, "harness.lock"), `${JSON.stringify({ name: HARNESS_NAME, version, files }, null, 2)}\n`);
+const agentsDest = path.join(root, "AGENTS.md");
+if (!fs.existsSync(agentsDest)) fs.copyFileSync(path.join(here, "agents.md"), agentsDest);
+if (!fs.existsSync(path.join(root, "engineering-report.md"))) writeReport(root);

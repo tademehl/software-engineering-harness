@@ -36,7 +36,9 @@ node .harness/run.mjs
 
 The runner exits 0 only when every applicable check passes. It prints every failure. `not-applicable` is not a pass. `node .harness/run.mjs --incremental` runs the file checks only and prints `qualification: incomplete`. It does not qualify the project.
 
-`node .harness/audit.mjs` runs the full checks again and prints a JSON record for the current git revision. It does not read a previous record. A dirty tree or a tree that is not a commit is not a revision pass. `--incremental` is rejected.
+`node .harness/audit.mjs` runs the full checks again and prints a JSON record for the current git revision. It does not read a previous record. A dirty tree or a tree that is not a commit is not a revision pass. A file that appears during the check is listed and fails the record. `--incremental` is rejected.
+
+`engineering-report.md` is the version-controlled record. `node .harness/report.mjs --write` refreshes the Verified section from git and leaves Judgment in place. The check fails when that section does not match, when a count replaces a listed result, or when a changed `design/baseline.png` has no before and after screenshot. `AGENTS.md` is the short entry point. An existing `AGENTS.md`, engineering report, or `.cursor/environment.json` is left in place.
 
 The checks cover the pinned files and the hook, dependency lock integrity, nested packages and import schemes, TypeScript when `tsconfig.json` exists, secrets, browser interaction, axe-core, a screenshot against `design/baseline.png`, Chrome LCP, CLS, and TBT against `design/budget.json`, and `release/plan.json`. A project with a page, a Vite app, or a Next.js app is opened in Chrome. A missing tool, baseline, budget, or release plan fails the check.
 

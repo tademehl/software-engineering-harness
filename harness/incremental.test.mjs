@@ -18,6 +18,8 @@ test("an incremental run does not qualify a contrast regression", { timeout: 120
   try {
     const tokens = path.join(dir, "design", "tokens.css");
     fs.writeFileSync(tokens, fs.readFileSync(tokens, "utf8").replace("#1c1917", "#dddddd"));
+    const wrote = run([".harness/report.mjs", "--write"], dir);
+    if (wrote.status !== 0) throw new Error(wrote.stderr || wrote.stdout);
     const fast = run([".harness/run.mjs", "--incremental"], dir);
     if (fast.status !== 0 || !fast.stdout.includes("qualification: incomplete") || fast.stdout.includes('"qualification":"full"')) {
       throw new Error(`incremental claimed a full pass\n${fast.stdout}\n${fast.stderr}`);

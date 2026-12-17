@@ -5,8 +5,12 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -34,4 +38,13 @@ jobs:
               if [ "$dir" != "." ]; then npm ci --prefix "$dir"; fi
             done
       - run: node .harness/qualify.mjs
+      - name: A planted violation is rejected
+        run: |
+          dir=$(mktemp -d)
+          node harness/adopt.mjs "$dir"
+          printf '%s\n' ':root { --ink: #111111; }' > "$dir/brand.tokens.css"
+          if node "$dir/.harness/check.mjs"; then
+            echo "planted token file was accepted"
+            exit 1
+          fi
       - run: node --test

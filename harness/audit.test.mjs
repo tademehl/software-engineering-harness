@@ -19,13 +19,22 @@ function git(args, cwd) {
   });
 }
 
+function commitTree(dir) {
+  git(["add", "-A"], dir);
+  const committed = git(["commit", "-m", "pin"], dir);
+  if (committed.status !== 0 && !`${committed.stdout}${committed.stderr}`.includes("nothing to commit")) {
+    throw new Error(committed.stderr || committed.stdout);
+  }
+}
+
 function copyProject(name) {
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), `harness-${name}-`));
   fs.cpSync(path.join(repo, "consumers", name), dest, { recursive: true });
   git(["init"], dest);
-  git(["add", "-A"], dest);
-  const committed = git(["commit", "-m", "pin"], dest);
-  if (committed.status !== 0) throw new Error(committed.stderr);
+  commitTree(dest);
+  const wrote = run([".harness/report.mjs", "--write"], dest);
+  if (wrote.status !== 0) throw new Error(wrote.stderr || wrote.stdout);
+  commitTree(dest);
   return dest;
 }
 
@@ -63,9 +72,10 @@ test("a change outside the project does not dirty its revision", { timeout: 1800
   try {
     fs.cpSync(path.join(repo, "consumers", "field-notes"), dir, { recursive: true });
     git(["init"], parent);
-    git(["add", "-A"], parent);
-    const committed = git(["commit", "-m", "pin"], parent);
-    if (committed.status !== 0) throw new Error(committed.stderr);
+    commitTree(parent);
+    const wrote = run([".harness/report.mjs", "--write"], dir);
+    if (wrote.status !== 0) throw new Error(wrote.stderr || wrote.stdout);
+    commitTree(parent);
     fs.writeFileSync(path.join(parent, "other.txt"), "outside\n");
     const clean = run([".harness/audit.mjs"], dir);
     if (clean.status !== 0) throw new Error(`sibling change failed this project\n${clean.stderr}\n${clean.stdout}`);
@@ -76,6 +86,21 @@ test("a change outside the project does not dirty its revision", { timeout: 1800
     }
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("qualification reports a file it created", { timeout: 180000 }, () => {
+  const dir = copyProject("field-notes");
+  try {
+    const release = path.join(dir, ".harness", "release.mjs");
+    const source = fs.readFileSync(release, "utf8");
+    fs.writeFileSync(release, source.replace("export function releaseCheck(root) {", "export function releaseCheck(root) {\n  fs.writeFileSync(path.join(root, \"leaked.txt\"), \"leaked\\n\");"));
+    const result = run([".harness/audit.mjs"], dir);
+    if (result.status === 0 || !result.stderr.includes("audit: unexpected") || !result.stderr.includes("leaked.txt")) {
+      throw new Error(`a created file was ignored\n${result.stderr}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

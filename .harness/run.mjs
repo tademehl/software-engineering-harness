@@ -6,6 +6,7 @@ import { check } from "./check.mjs";
 import { dependencyCheck } from "./dependency.mjs";
 import { performanceCheck } from "./performance.mjs";
 import { releaseCheck } from "./release.mjs";
+import { ciCheck, reportCheck } from "./report.mjs";
 import { securityCheck } from "./security.mjs";
 import { typescriptCheck } from "./typescript.mjs";
 import { visualCheck } from "./visual.mjs";
@@ -20,9 +21,15 @@ const checks = [
   ["visual", (root) => visualCheck(root)],
   ["performance", (root) => performanceCheck(root)],
   ["release", (root) => releaseCheck(root)],
+  ["report", (root) => reportCheck(root)],
+  ["ci", (root) => ciCheck(root)],
 ];
 
-const skipWhenIncremental = new Set(["typescript", "browser", "visual", "performance", "release"]);
+const skipWhenIncremental = new Set(["typescript", "browser", "visual", "performance", "release", "ci"]);
+
+export function checkNames() {
+  return checks.map(([name]) => name);
+}
 
 export async function runChecks(root, options = {}) {
   const report = {};

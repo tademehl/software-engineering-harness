@@ -1,5 +1,5 @@
 export const HARNESS_NAME = "software-engineering-harness";
-export const HARNESS_VERSION = "0.10.0";
+export const HARNESS_VERSION = "0.11.0";
 export const HOOK_COMMAND = "node .harness/hook.mjs";
 
 export const REQUIRED_FILES = [
@@ -21,6 +21,7 @@ export const REQUIRED_FILES = [
   ".harness/release.mjs",
   ".harness/audit.mjs",
   ".harness/qualify.mjs",
+  ".harness/report.mjs",
   ".harness/gitleaks.toml",
   ".harness/vendor/axe.min.js",
   ".harness/vendor/axe.LICENSE",

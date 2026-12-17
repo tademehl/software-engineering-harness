@@ -1,6 +1,6 @@
 ---
-description: software-engineering-harness@0.10.0. Repeated mistakes are fixed in the architecture, the API, or a deterministic check.
+description: software-engineering-harness@0.11.0
 alwaysApply: true
 ---
 
-When the same mistake shows up again, change the architecture, narrow the API, or add a deterministic check. Do not add a comment or a markdown note whose only job is to justify leaving the mistake in place.
+Read AGENTS.md and engineering-report.md. The Verified section is generated. The Judgment section is marked and is not a fact. Run `node .harness/qualify.mjs`. Keep chat short. When the same mistake shows up again, change the architecture, narrow the API, or add a deterministic check.

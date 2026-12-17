@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { openPage } from "./browser.mjs";
 
@@ -45,6 +46,26 @@ export function detectSurface(root) {
   return { kind: "none" };
 }
 
+export function isolateProject(root) {
+  const resolved = path.resolve(root);
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "harness-surface-"));
+  fs.cpSync(resolved, dest, {
+    recursive: true,
+    filter: (src) => {
+      const rel = path.relative(resolved, src);
+      if (rel === "") return true;
+      const top = rel.split(path.sep)[0];
+      return top !== "node_modules" && top !== ".git" && top !== ".next" && top !== "dist" && top !== "build";
+    },
+  });
+  const modules = path.join(resolved, "node_modules");
+  if (fs.existsSync(modules)) {
+    const linked = spawnSync("cp", ["-al", modules, path.join(dest, "node_modules")], { encoding: "utf8" });
+    if (linked.status !== 0) fs.cpSync(modules, path.join(dest, "node_modules"), { recursive: true });
+  }
+  return dest;
+}
+
 function viteOutDir(root) {
   for (const name of ["vite.config.ts", "vite.config.mts", "vite.config.js", "vite.config.mjs"]) {
     const file = path.join(root, name);
@@ -84,34 +105,59 @@ async function prepare(root) {
     cache.set(root, prepared);
     return prepared;
   }
+  const dest = isolateProject(root);
+  const discard = () => fs.rmSync(dest, { recursive: true, force: true });
   if (surface.kind === "vite") {
-    const bin = path.join(root, "node_modules", "vite", "bin", "vite.js");
-    if (!fs.existsSync(bin)) throw new Error("vite is not installed");
-    runNode(root, [bin, "build"]);
-    const outDir = viteOutDir(root);
-    if (!fs.existsSync(path.join(outDir, "index.html"))) throw new Error("vite build did not write index.html");
-    const prepared = { kind: "static", serveRoot: outDir, urlPath: "/index.html" };
+    const bin = path.join(dest, "node_modules", "vite", "bin", "vite.js");
+    if (!fs.existsSync(bin)) {
+      discard();
+      throw new Error("vite is not installed");
+    }
+    try {
+      runNode(dest, [bin, "build"]);
+    } catch (error) {
+      discard();
+      throw error;
+    }
+    const outDir = viteOutDir(dest);
+    if (!fs.existsSync(path.join(outDir, "index.html"))) {
+      discard();
+      throw new Error("vite build did not write index.html");
+    }
+    const prepared = { kind: "static", serveRoot: outDir, urlPath: "/index.html", close: discard };
     cache.set(root, prepared);
     return prepared;
   }
-  const bin = path.join(root, "node_modules", "next", "dist", "bin", "next");
-  if (!fs.existsSync(bin)) throw new Error("next is not installed");
-  runNode(root, [bin, "build"]);
+  const bin = path.join(dest, "node_modules", "next", "dist", "bin", "next");
+  if (!fs.existsSync(bin)) {
+    discard();
+    throw new Error("next is not installed");
+  }
+  try {
+    runNode(dest, [bin, "build"]);
+  } catch (error) {
+    discard();
+    throw error;
+  }
   const port = await freePort();
   const child = spawn(process.execPath, [bin, "start", "-H", "127.0.0.1", "-p", String(port)], {
-    cwd: root,
+    cwd: dest,
     stdio: "ignore",
     env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
   });
   child.unref();
   const url = `http://127.0.0.1:${port}/`;
+  const close = () => {
+    child.kill("SIGKILL");
+    discard();
+  };
   try {
     await waitForUrl(url);
   } catch (error) {
-    child.kill("SIGKILL");
+    close();
     throw error;
   }
-  const prepared = { kind: "url", url, close: () => child.kill("SIGKILL") };
+  const prepared = { kind: "url", url, close };
   cache.set(root, prepared);
   return prepared;
 }

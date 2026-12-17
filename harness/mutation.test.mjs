@@ -100,6 +100,14 @@ kill(
 );
 
 kill(
+  "a qualification that ignores an unexpected change is rejected",
+  "audit.mjs",
+  "for (const line of unexpectedLines(before.lines, after.lines)) {",
+  "for (const line of []) {",
+  "harness/audit.test.mjs",
+);
+
+kill(
   "an incremental run that claims full qualification is rejected",
   "run.mjs",
   'if (incremental) console.log("qualification: incomplete");',

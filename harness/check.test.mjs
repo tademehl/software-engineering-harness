@@ -231,6 +231,8 @@ test("adopt keeps project files and existing hooks, and remove does not follow a
     );
     fs.writeFileSync(path.join(dir, ".cursor", "environment.json"), `${JSON.stringify({ install: "npm ci" })}\n`);
     fs.writeFileSync(path.join(dir, ".cursor", "rules", "local.mdc"), "project rule\n");
+    fs.writeFileSync(path.join(dir, "AGENTS.md"), "project instructions\n");
+    fs.writeFileSync(path.join(dir, "engineering-report.md"), "project report\n");
     const adopted = run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
     if (adopted.status !== 0) throw new Error(adopted.stderr);
     fs.writeFileSync(path.join(dir, ".harness", "project-notes.txt"), "keep me\n");
@@ -264,6 +266,10 @@ test("adopt keeps project files and existing hooks, and remove does not follow a
     if (!after.hooks.stop.some((hook) => hook.command === "node scripts/project-stop.mjs")) throw new Error("remove deleted a project hook");
     if (!fs.existsSync(path.join(dir, ".cursor", "environment.json"))) throw new Error("remove deleted the cloud environment");
     if (!fs.existsSync(path.join(dir, ".cursor", "rules", "local.mdc"))) throw new Error("remove deleted a project rule");
+    if (fs.readFileSync(path.join(dir, "AGENTS.md"), "utf8") !== "project instructions\n") throw new Error("adopt replaced AGENTS.md");
+    if (fs.readFileSync(path.join(dir, "engineering-report.md"), "utf8") !== "project report\n") {
+      throw new Error("adopt replaced the engineering report");
+    }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
     fs.rmSync(outside, { force: true });
