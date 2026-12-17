@@ -34,4 +34,4 @@ This deletes the pin, `.harness/`, the harness rule, and the hook this harness w
 node .harness/run.mjs
 ```
 
-The runner exits 0 only when every pinned check passes. It prints every failure. When the project has a `src/` directory, the browser check opens `src/index.html` in Chrome. That page needs a non-empty title, a `data-check="reveal"` control, and a `data-check="result"` element that becomes visible when that control is clicked.
+The runner exits 0 only when every pinned check passes. It prints every failure. It rejects a nested `package.json`, an import whose scheme is not `http`, `https`, `data`, or `node`, and any `src/` file that mentions `design/references`. When the project has a `src/` directory, the browser check opens `src/index.html` in Chrome. That page needs a non-empty title, a `data-check="reveal"` control, and a `data-check="result"` element that becomes visible when that control is clicked.

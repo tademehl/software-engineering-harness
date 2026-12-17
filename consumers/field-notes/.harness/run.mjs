@@ -1,11 +1,13 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { architectureCheck } from "./architecture.mjs";
 import { browserCheck } from "./browser-check.mjs";
 import { check } from "./check.mjs";
 
 const checks = [
   ["design-slot", (root) => check(root)],
   ["browser", (root) => browserCheck(root)],
+  ["architecture", (root) => architectureCheck(root)],
 ];
 
 export async function runChecks(root) {
