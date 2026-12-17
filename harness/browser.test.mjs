@@ -48,7 +48,7 @@ test("an empty title fails", () => {
   const dir = copyProject("kiln");
   try {
     const page = path.join(dir, "src", "index.html");
-    fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("<title>Kiln log</title>", "<title></title>"));
+    fs.writeFileSync(page, fs.readFileSync(page, "utf8").replace("<title>Kiln, this morning</title>", "<title></title>"));
     const failed = run([".harness/browser-check.mjs"], dir);
     if (failed.status !== 1 || !failed.stderr.includes("document title is empty")) {
       throw new Error(`empty title was not detected\nstatus=${failed.status}\n${failed.stderr}`);
