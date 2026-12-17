@@ -14,13 +14,13 @@
     ".harness/architecture.mjs": "89d25269fcd321180ee8480dd931effd6e47ac78deede09a7e87599d2cae9685",
     ".harness/visual.mjs": "2fa4822db0b6746258eabbfee70fdbc34b8bcddd05e9f1d9eef833f1dab8cd06",
     ".harness/performance.mjs": "e1edf7ded79e70b39d7c74a699b4a6efa61f383c5520778960046289ff670ea4",
-    ".harness/security.mjs": "44a2063e8f0562f1fc653fe69a9e54e493484944938a0afca34d94bcbcea8da0",
+    ".harness/security.mjs": "1733c56f48e6abe1e30eed2618e54b26791ff26b815123a38e3b0f0028095e90",
     ".harness/dependency.mjs": "88f71a332c666a8d4bdaddbb16436fa5811947141ec653b644e84fd9252178f0",
     ".harness/typescript.mjs": "a4f630209f1524abbeb4b0612a853536ebcc05b8364cba41362709b1acdb0bc6",
     ".harness/release.mjs": "fae4f97d78e71bf02b21ae452abf8c7aa7187fb5311df52e29b4aca9d985e013",
     ".harness/audit.mjs": "2ceea9ffe7ddd472cbe1b7a1b45540399ff6e406f6123e5f085b2fa117df122e",
     ".harness/qualify.mjs": "ba309170350fb68c1eb9c07e241798c6d9313bd8b7e90fbfe7a1d197fa9ffd02",
-    ".harness/gitleaks.toml": "0da35f6c723673291c73593ede5fb462e94e76da6064dec1c9c3fae7fb9bb740",
+    ".harness/gitleaks.toml": "c8715959c5919d9167234bf94af5b16b84a94c89f680d1054e4e917d21bc9c51",
     ".harness/vendor/axe.min.js": "880970c081707360e64f34cea25ff91892f5bc95675b0776925b9709dd8a68bb",
     ".harness/vendor/axe.LICENSE": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e"
   }

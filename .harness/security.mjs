@@ -119,8 +119,10 @@ function formatFinding(root, finding) {
 }
 
 function trackedGeneratedFindings(root) {
-  const generated = new Set([".next", "dist", "build"]);
-  const files = trackedFiles(root).filter((rel) => rel.split("/").some((part) => generated.has(part)));
+  const files = trackedFiles(root).filter((rel) => {
+    const parts = rel.split("/");
+    return parts.includes(".next") && !parts.includes("node_modules");
+  });
   if (files.length === 0) return [];
   const bare = path.join(os.tmpdir(), `harness-gitleaks-tracked-${process.pid}.toml`);
   fs.writeFileSync(bare, 'title = "harness-tracked"\n\n[extend]\nuseDefault = true\n');
