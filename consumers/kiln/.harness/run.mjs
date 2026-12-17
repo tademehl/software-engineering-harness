@@ -4,6 +4,7 @@ import { architectureCheck } from "./architecture.mjs";
 import { browserCheck } from "./browser-check.mjs";
 import { check } from "./check.mjs";
 import { performanceCheck } from "./performance.mjs";
+import { releaseCheck } from "./release.mjs";
 import { securityCheck } from "./security.mjs";
 import { visualCheck } from "./visual.mjs";
 
@@ -14,6 +15,7 @@ const checks = [
   ["visual", (root) => visualCheck(root)],
   ["performance", (root) => performanceCheck(root)],
   ["security", (root) => securityCheck(root)],
+  ["release", (root) => releaseCheck(root)],
 ];
 
 export async function runChecks(root) {

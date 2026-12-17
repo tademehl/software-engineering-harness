@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "id": "publish-note",
+      "apply": "release/publish-note.mjs",
+      "rollback": "release/unpublish-note.mjs"
+    }
+  ]
+}

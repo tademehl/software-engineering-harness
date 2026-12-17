@@ -1,0 +1,9 @@
+{
+  "steps": [
+    {
+      "id": "record-cone",
+      "apply": "release/record-cone.mjs",
+      "rollback": "release/withdraw-cone.mjs"
+    }
+  ]
+}
