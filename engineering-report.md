@@ -4,10 +4,10 @@
 
 <!-- verified:start -->
 {
-  "branch": "cursor/adopted-pilot-aee4",
+  "branch": "cursor/adopted-clean-aee4",
   "baseline": null,
   "revision": "printed by node .harness/audit.mjs as revision",
-  "pr": null,
+  "pr": "https://github.com/tademehl/software-engineering-harness/pull/4",
   "checks": [
     "design-slot",
     "dependency",
