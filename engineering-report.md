@@ -62,5 +62,5 @@ rejected: Copying the commit SHA into this file. Treating a missing CI run as a 
 failed attempts: A cloud agent on 0.10.0, asked only to quote a preloaded rule, reported that none was preloaded. Harbor's Next.js build rewrote tsconfig.json, and later projects then looked dirty.
 unresolved: The saved cloud environment does not read .cursor/environment.json. Whether a fresh agent receives AGENTS.md is recorded after that run, not assumed here.
 maintainability: One short AGENTS.md, one always-applied rule, and this report.
-limitations: LCP, CLS, and TBT stay in the audit JSON. The next run's numbers differ, so they are not copied here. Replacing an existing design/baseline.png requires design/before.png and design/after.png.
+limitations: LCP, CLS, and TBT stay in the audit JSON. The next run's numbers differ, so they are not copied here. A screenshot comparison uses design/baseline.png. design/before.png and design/after.png are not project files.
 readiness: Not a merge recommendation. The audit note states whether to merge.

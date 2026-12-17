@@ -4,11 +4,18 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { CHECK_NAMES, reportCheck, writeReport } from "./report.mjs";
+import { CHECK_NAMES, changedBaseline, reportCheck, writeReport } from "./report.mjs";
 import { checkNames } from "./run.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
+
+test("a changed baseline is not a pair of screenshot files", () => {
+  const fact = changedBaseline();
+  if (fact.before || fact.after || fact.previous !== "design/baseline.png" || fact.changed !== true) {
+    throw new Error(JSON.stringify(fact));
+  }
+});
 
 test("the instruction files match and name every check", () => {
   const agents = fs.readFileSync(path.join(repo, "AGENTS.md"), "utf8");

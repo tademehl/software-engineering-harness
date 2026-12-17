@@ -85,6 +85,10 @@ function mutations(root) {
   return [...fs.readFileSync(file, "utf8").matchAll(/kill\(\s*"([^"]+)"/g)].map((match) => match[1]);
 }
 
+export function changedBaseline() {
+  return { compared: true, changed: true, previous: "design/baseline.png" };
+}
+
 function visualFact(root) {
   const base = git(["merge-base", "HEAD", "origin/main"], root);
   if (base.status !== 0) return { compared: false };
@@ -96,7 +100,7 @@ function visualFact(root) {
   if (!existed) return { compared: true, changed: false, previous: null };
   const diff = git(["diff", "--quiet", baseline, "HEAD", "--", spec], top);
   if (diff.status === 0) return { compared: true, changed: false, previous: "design/baseline.png" };
-  if (diff.status === 1) return { compared: true, changed: true, before: "design/before.png", after: "design/after.png" };
+  if (diff.status === 1) return changedBaseline();
   return { compared: false };
 }
 
@@ -176,12 +180,6 @@ export function reportCheck(root) {
     }
   }
   if (hidesCount(text)) lines.push("report: a count is hiding a result");
-  const visual = verifiedFacts(resolved).visual;
-  if (visual.changed) {
-    for (const rel of [visual.before, visual.after]) {
-      if (!fs.existsSync(path.join(resolved, rel))) lines.push(`report: missing ${rel}`);
-    }
-  }
   return { ok: lines.length === 0, status: lines.length === 0 ? "pass" : "fail", lines };
 }
 

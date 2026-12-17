@@ -214,6 +214,12 @@ function pinErrors(root, lock) {
   return errors;
 }
 
+const VERIFICATION_ARTIFACTS = new Set(["design/before.png", "design/after.png"]);
+
+export function verificationArtifacts(files) {
+  return files.map((file) => file.rel).filter((rel) => VERIFICATION_ARTIFACTS.has(rel)).sort();
+}
+
 export function findTokenViolations(root) {
   const resolved = path.resolve(root);
   const allow = readAllow(resolved);
@@ -264,6 +270,7 @@ export function check(root) {
     ...walked.invalid.map((rel) => `invalid nested harness.lock: ${rel}`),
     ...walked.symlinks.map((rel) => `symlink was not scanned: ${rel}`),
     ...tokenLines,
+    ...verificationArtifacts(walked.files).map((rel) => `unexpected verification artifact: ${rel}`),
   ];
   return {
     ok: lines.length === 0,

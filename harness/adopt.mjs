@@ -54,9 +54,15 @@ if (fs.existsSync(hooksDest)) {
     fail("refusing to replace .cursor/hooks.json");
   }
 }
-const stop = Array.isArray(hooks.hooks.stop) ? hooks.hooks.stop.filter((hook) => hook?.command !== HOOK_COMMAND) : [];
-stop.push({ command: HOOK_COMMAND, timeout: 300, loop_limit: 3 });
-hooks.hooks.stop = stop;
+function mergeHook(list, command, extra) {
+  const kept = Array.isArray(list) ? list.filter((hook) => hook?.command !== command) : [];
+  kept.push({ command, ...extra });
+  return kept;
+}
+hooks.hooks.beforeReadFile = mergeHook(hooks.hooks.beforeReadFile, `${HOOK_COMMAND} read`, { timeout: 10 });
+hooks.hooks.preToolUse = mergeHook(hooks.hooks.preToolUse, `${HOOK_COMMAND} gate`, { timeout: 10, failClosed: true });
+hooks.hooks.beforeShellExecution = mergeHook(hooks.hooks.beforeShellExecution, `${HOOK_COMMAND} shell`, { timeout: 10, failClosed: true });
+hooks.hooks.stop = mergeHook(hooks.hooks.stop, HOOK_COMMAND, { timeout: 300, loop_limit: 3 });
 
 const files = {};
 const pending = [];

@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkProject } from "./check.mjs";
@@ -19,5 +20,9 @@ for (const rel of walkProject(root).boundaries) {
     timeout: 600000,
   });
   if (result.status !== 0) failed = true;
+}
+if (fs.existsSync(path.join(root, "harness", "check.test.mjs"))) {
+  const tests = spawnSync(process.execPath, ["--test"], { cwd: root, stdio: "inherit", timeout: 600000 });
+  if (tests.status !== 0) failed = true;
 }
 process.exit(failed ? 1 : 0);

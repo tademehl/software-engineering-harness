@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { check } from "./check.mjs";
+import { gateDecision, markWorkflowRead } from "./hook.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
@@ -114,6 +115,53 @@ test("a nested project keeps its own design slot", () => {
     }
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("a verification screenshot is not a project file and is not a pass", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-shot-"));
+  try {
+    run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
+    fs.mkdirSync(path.join(dir, "design"));
+    fs.writeFileSync(path.join(dir, "design", "after.png"), "not a comparison\n");
+    const failed = check(dir);
+    if (failed.ok || !failed.lines.includes("unexpected verification artifact: design/after.png")) {
+      throw new Error(failed.lines.join("\n"));
+    }
+    fs.unlinkSync(path.join(dir, "design", "after.png"));
+    fs.writeFileSync(path.join(dir, "design", "before.png"), "not a comparison\n");
+    const before = check(dir);
+    if (before.ok || !before.lines.includes("unexpected verification artifact: design/before.png")) {
+      throw new Error(before.lines.join("\n"));
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an application edit waits until AGENTS.md has been read", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-gate-"));
+  try {
+    run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
+    const page = path.join(dir, "src", "App.tsx");
+    const blocked = gateDecision({ tool_name: "Write", tool_input: { path: page }, cwd: dir }, "gate");
+    if (blocked.permission !== "deny" || !blocked.agent_message.includes("AGENTS.md")) throw new Error(JSON.stringify(blocked));
+    const report = gateDecision(
+      { tool_name: "Write", tool_input: { path: path.join(dir, "engineering-report.md") }, cwd: dir },
+      "gate",
+    );
+    if (report.permission !== "allow") throw new Error("the report was gated");
+    const commit = gateDecision({ command: "git commit -m page", cwd: dir }, "shell");
+    if (commit.permission !== "allow") throw new Error(JSON.stringify(commit));
+    const qualify = gateDecision({ command: "node .harness/qualify.mjs", cwd: dir }, "shell");
+    if (qualify.permission !== "allow") throw new Error(JSON.stringify(qualify));
+    const redirected = gateDecision({ command: "printf x > src/App.tsx", cwd: dir }, "shell");
+    if (redirected.permission !== "deny") throw new Error(JSON.stringify(redirected));
+    markWorkflowRead(path.join(dir, "AGENTS.md"));
+    const allowed = gateDecision({ tool_name: "Write", tool_input: { path: page }, cwd: dir }, "gate");
+    if (allowed.permission !== "allow") throw new Error(JSON.stringify(allowed));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -279,6 +327,7 @@ test("adopt keeps project files and existing hooks, and remove does not follow a
     if (!fs.existsSync(path.join(dir, ".harness", "project-notes.txt"))) throw new Error("remove deleted an unrelated file");
     const after = JSON.parse(fs.readFileSync(path.join(dir, ".cursor", "hooks.json"), "utf8"));
     if (after.hooks.stop.some((hook) => hook.command === "node .harness/hook.mjs")) throw new Error("remove left the harness hook");
+    if (after.hooks.preToolUse) throw new Error("remove left the edit gate");
     if (!after.hooks.stop.some((hook) => hook.command === "node scripts/project-stop.mjs")) throw new Error("remove deleted a project hook");
     if (!fs.existsSync(path.join(dir, ".cursor", "environment.json"))) throw new Error("remove deleted the cloud environment");
     if (!fs.existsSync(path.join(dir, ".cursor", "rules", "local.mdc"))) throw new Error("remove deleted a project rule");

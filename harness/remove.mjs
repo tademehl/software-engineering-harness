@@ -46,9 +46,11 @@ for (const rel of REQUIRED_FILES) {
 }
 
 if (hooks) {
-  if (Array.isArray(hooks.hooks.stop)) {
-    hooks.hooks.stop = hooks.hooks.stop.filter((hook) => hook?.command !== HOOK_COMMAND);
-    if (hooks.hooks.stop.length === 0) delete hooks.hooks.stop;
+  const commands = new Set([HOOK_COMMAND, `${HOOK_COMMAND} read`, `${HOOK_COMMAND} gate`, `${HOOK_COMMAND} shell`]);
+  for (const name of Object.keys(hooks.hooks)) {
+    if (!Array.isArray(hooks.hooks[name])) continue;
+    hooks.hooks[name] = hooks.hooks[name].filter((hook) => !commands.has(hook?.command));
+    if (hooks.hooks[name].length === 0) delete hooks.hooks[name];
   }
   if (Object.keys(hooks.hooks).length === 0) fs.unlinkSync(hooksPath);
   else fs.writeFileSync(hooksPath, `${JSON.stringify(hooks, null, 2)}\n`);
