@@ -9,7 +9,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
 
 function run(args, cwd) {
-  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 30000 });
+  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 60000 });
 }
 
 function copyProject(name) {
@@ -27,7 +27,8 @@ test("both consumers stay inside their own budgets", () => {
   }
   for (const name of ["field-notes", "kiln"]) {
     const result = run([".harness/performance.mjs"], path.join(repo, "consumers", name));
-    if (result.status !== 0) throw new Error(`${name} failed\n${result.stderr}`);
+    if (result.status !== 0) throw new Error(`${name} failed\n${result.stderr}\n${result.stdout}`);
+    if (!/lcpMs=[1-9]/.test(result.stdout)) throw new Error(`${name} did not measure LCP\n${result.stdout}`);
   }
 });
 

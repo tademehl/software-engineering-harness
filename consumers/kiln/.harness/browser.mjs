@@ -103,6 +103,11 @@ function connect(ws) {
   let next = 0;
   const pending = new Map();
   const waiters = [];
+  const failPending = (error) => {
+    for (const { reject } of pending.values()) reject(error);
+    pending.clear();
+  };
+  ws.addEventListener("close", () => failPending(new Error("browser: debugging socket closed")));
   ws.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     if (message.id && pending.has(message.id)) {
@@ -129,7 +134,20 @@ function connect(ws) {
       const payload = { id, method, params };
       if (sessionId) payload.sessionId = sessionId;
       return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error(`browser: timed out during ${method}`));
+        }, 20000);
+        pending.set(id, {
+          resolve: (value) => {
+            clearTimeout(timer);
+            resolve(value);
+          },
+          reject: (error) => {
+            clearTimeout(timer);
+            reject(error);
+          },
+        });
         ws.send(JSON.stringify(payload));
       });
     },
@@ -146,9 +164,39 @@ function connect(ws) {
   };
 }
 
-export async function openPage(root, fn) {
+const PERF_INIT = `(() => {
+  const perf = { lcp: 0, cls: 0, tbt: 0 };
+  globalThis.__harnessPerf = perf;
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) perf.lcp = entry.startTime;
+    }).observe({ type: "largest-contentful-paint", buffered: true });
+  } catch (error) {
+    perf.lcpError = String(error);
+  }
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) if (!entry.hadRecentInput) perf.cls += entry.value;
+    }).observe({ type: "layout-shift", buffered: true });
+  } catch (error) {
+    perf.clsError = String(error);
+  }
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) {
+        const extra = entry.duration - 50;
+        if (extra > 0) perf.tbt += extra;
+      }
+    }).observe({ type: "longtask", buffered: true });
+  } catch (error) {
+    perf.tbtError = String(error);
+  }
+})();`;
+
+export async function openPage(root, fn, options = {}) {
   const resolved = path.resolve(root);
-  const server = await serve(resolved);
+  const server = options.url ? null : await serve(options.serveRoot ?? resolved);
+  const pageUrl = options.url ?? `http://127.0.0.1:${server.address().port}${options.urlPath ?? "/src/index.html"}`;
   const debugPort = await freePort();
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "harness-chrome-"));
   const chrome = spawn(
@@ -160,6 +208,12 @@ export async function openPage(root, fn) {
       "--disable-dev-shm-usage",
       "--no-first-run",
       "--no-default-browser-check",
+      "--force-device-scale-factor=1",
+      "--font-render-hinting=none",
+      "--disable-lcd-text",
+      "--hide-scrollbars",
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
       "--remote-allow-origins=*",
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${profile}`,
@@ -185,15 +239,21 @@ export async function openPage(root, fn) {
     });
     await client.send("Page.enable", {}, sessionId);
     await client.send("Runtime.enable", {}, sessionId);
+    await client.send(
+      "Emulation.setDeviceMetricsOverride",
+      { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false },
+      sessionId,
+    );
+    await client.send("Page.addScriptToEvaluateOnNewDocument", { source: PERF_INIT }, sessionId);
     const loaded = client.wait("Page.loadEventFired", sessionId);
-    const port = server.address().port;
-    await client.send("Page.navigate", { url: `http://127.0.0.1:${port}/src/index.html` }, sessionId);
+    await client.send("Page.navigate", { url: pageUrl }, sessionId);
     await loaded;
     const session = {
       exceptions,
-      evaluate(expression) {
+      evaluate(expression, ...args) {
+        const source = args.length === 0 ? expression : `(${expression})(${args.map((arg) => JSON.stringify(arg)).join(",")})`;
         return client
-          .send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId)
+          .send("Runtime.evaluate", { expression: source, returnByValue: true, awaitPromise: true }, sessionId)
           .then((result) => {
             if (result.exceptionDetails) {
               throw new Error(result.exceptionDetails.text || "browser: evaluation failed");
@@ -227,6 +287,17 @@ export async function openPage(root, fn) {
         );
         return true;
       },
+      metrics() {
+        return session.evaluate("globalThis.__harnessPerf");
+      },
+      async screenshot() {
+        const shot = await client.send(
+          "Page.captureScreenshot",
+          { format: "png", captureBeyondViewport: false },
+          sessionId,
+        );
+        return Buffer.from(shot.data, "base64");
+      },
     };
     await fn(session);
   } finally {
@@ -241,9 +312,12 @@ export async function openPage(root, fn) {
       chrome.kill("SIGKILL");
     }
     if (chrome.exitCode === null && chrome.signalCode === null) {
-      await new Promise((resolve) => chrome.once("exit", resolve));
+      await Promise.race([
+        new Promise((resolve) => chrome.once("exit", resolve)),
+        new Promise((resolve) => setTimeout(resolve, 2000)),
+      ]);
     }
-    await new Promise((resolve) => server.close(resolve));
+    if (server) await new Promise((resolve) => server.close(resolve));
     for (let attempt = 0; attempt < 10; attempt += 1) {
       try {
         fs.rmSync(profile, { recursive: true, force: true });

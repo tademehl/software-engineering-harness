@@ -1,0 +1,16 @@
+@import "../tokens.css";
+
+body {
+  margin: 1.5rem;
+  color: var(--relay-ink);
+  background: var(--relay-paper);
+  font-family: var(--relay-font);
+}
+
+button,
+.panel {
+  color: var(--relay-ink);
+  background: var(--relay-paper);
+  font-family: var(--relay-font);
+  font-size: 1rem;
+}

@@ -1,4 +1,7 @@
 {
   "maxDomNodes": 30,
-  "maxHtmlBytes": 2000
+  "maxHtmlBytes": 2000,
+  "maxLcpMs": 2500,
+  "maxTbtMs": 200,
+  "maxCls": 0.1
 }

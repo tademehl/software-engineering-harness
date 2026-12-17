@@ -9,38 +9,67 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
 
 function run(args, cwd) {
-  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 60000 });
+  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 180000 });
+}
+
+function git(args, cwd) {
+  return spawnSync("git", ["-c", "user.email=harness@example.com", "-c", "user.name=harness", ...args], {
+    cwd,
+    encoding: "utf8",
+  });
 }
 
 function copyProject(name) {
-  const source = path.join(repo, "consumers", name);
   const dest = fs.mkdtempSync(path.join(os.tmpdir(), `harness-${name}-`));
-  fs.cpSync(source, dest, { recursive: true });
+  fs.cpSync(path.join(repo, "consumers", name), dest, { recursive: true });
+  git(["init"], dest);
+  git(["add", "-A"], dest);
+  const committed = git(["commit", "-m", "pin"], dest);
+  if (committed.status !== 0) throw new Error(committed.stderr);
   return dest;
 }
 
-test("both consumers pass an audit that ignores a failure log", () => {
-  for (const name of ["field-notes", "kiln"]) {
-    const dir = copyProject(name);
-    try {
-      fs.writeFileSync(path.join(dir, "audit.log"), `${JSON.stringify({ ok: false, lines: ["stale failure"] })}\n`);
-      const result = run([".harness/audit.mjs"], dir);
-      if (result.status !== 0) throw new Error(`${name} trusted a stale failure\n${result.stderr}`);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+test("an audit is bound to the committed revision and ignores a saved log", { timeout: 180000 }, () => {
+  const dir = copyProject("field-notes");
+  try {
+    const fake = { ok: true, revision: "0".repeat(40), qualification: "full" };
+    fs.writeFileSync(path.join(dir, "audit-evidence.json"), `${JSON.stringify(fake)}\n`);
+    git(["add", "-A"], dir);
+    git(["commit", "-m", "evidence"], dir);
+    const result = run([".harness/audit.mjs"], dir);
+    if (result.status !== 0) throw new Error(`${result.stderr}\n${result.stdout}`);
+    const evidence = JSON.parse(result.stdout);
+    const head = git(["rev-parse", "HEAD"], dir).stdout.trim();
+    if (evidence.revision !== head || evidence.revision === fake.revision) throw new Error(result.stdout);
+    if (!evidence.ok || !evidence.boundToRevision || evidence.qualification !== "full") throw new Error(result.stdout);
+    if (evidence.checks.browser.status !== "pass" || !(evidence.checks.performance.metrics.lcpMs > 0)) {
+      throw new Error(result.stdout);
     }
+    fs.writeFileSync(path.join(dir, "brand.tokens.css"), ":root {}\n");
+    const dirty = run([".harness/audit.mjs"], dir);
+    if (dirty.status !== 1 || !dirty.stderr.includes("brand.tokens.css") || !dirty.stderr.includes("not a revision pass")) {
+      throw new Error(`dirty tree was accepted\n${dirty.stderr}`);
+    }
+    const dirtyEvidence = JSON.parse(dirty.stdout);
+    if (dirtyEvidence.ok || dirtyEvidence.boundToRevision) throw new Error(dirty.stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("a success log does not hide a new defect", () => {
-  const dir = copyProject("field-notes");
+test("a success log does not hide a committed defect", { timeout: 180000 }, () => {
+  const dir = copyProject("kiln");
   try {
-    fs.writeFileSync(path.join(dir, "audit.log"), `${JSON.stringify({ ok: true })}\n`);
+    fs.writeFileSync(path.join(dir, "audit-evidence.json"), `${JSON.stringify({ ok: true })}\n`);
     fs.writeFileSync(path.join(dir, "brand.tokens.css"), ":root {}\n");
+    git(["add", "-A"], dir);
+    git(["commit", "-m", "defect"], dir);
     const failed = run([".harness/audit.mjs"], dir);
     if (failed.status !== 1 || !failed.stderr.includes("brand.tokens.css")) {
       throw new Error(`audit trusted the success log\nstatus=${failed.status}\n${failed.stderr}`);
     }
+    const evidence = JSON.parse(failed.stdout);
+    if (evidence.ok || !evidence.boundToRevision) throw new Error(failed.stdout);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

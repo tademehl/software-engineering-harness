@@ -1,38 +1,15 @@
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openPage } from "./browser.mjs";
-
-export function pagePath(root) {
-  return path.join(path.resolve(root), "src", "index.html");
-}
+import { interact } from "./interact.mjs";
+import { detectSurface, withSurface } from "./surface.mjs";
 
 export async function browserCheck(root) {
-  const resolved = path.resolve(root);
-  if (!fs.existsSync(path.join(resolved, "src"))) return { ok: true, lines: [] };
-  if (!fs.existsSync(pagePath(resolved))) return { ok: false, lines: ["browser: missing src/index.html"] };
+  if (detectSurface(root).kind === "none") return { ok: true, status: "not-applicable", lines: [] };
   const lines = [];
-  await openPage(resolved, async (page) => {
-    const title = await page.evaluate("document.title");
-    if (!String(title ?? "").trim()) lines.push("browser: document title is empty");
-    const clicked = await page.click('[data-check="reveal"]');
-    if (!clicked) lines.push('browser: data-check="reveal" was not found');
-    const state = await page.evaluate(`(() => {
-      const el = document.querySelector('[data-check="result"]');
-      if (!el) return "missing";
-      const style = getComputedStyle(el);
-      const shown = !el.hidden && style.display !== "none" && style.visibility !== "hidden" && el.getClientRects().length > 0;
-      if (!shown) return "hidden";
-      if (!(el.textContent || "").trim()) return "empty";
-      return "shown";
-    })()`);
-    if (state !== "shown") {
-      const detail = state === "missing" ? "is missing" : "stayed hidden";
-      lines.push(`browser: data-check="result" ${detail} after the click`);
-    }
-    for (const error of page.exceptions) lines.push(`browser: uncaught exception: ${error}`);
+  await withSurface(root, async (page) => {
+    lines.push(...(await interact(page)));
   });
-  return { ok: lines.length === 0, lines };
+  return { ok: lines.length === 0, status: lines.length === 0 ? "pass" : "fail", lines };
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

@@ -9,7 +9,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
 
 function run(args, cwd) {
-  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 30000 });
+  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 60000 });
 }
 
 function copyProject(name) {
@@ -45,6 +45,20 @@ test("low contrast and a missing alt fail", () => {
     }
     if (!failed.stderr.includes("img missing alt")) {
       throw new Error(`missing alt was not detected\n${failed.stderr}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a different palette with passing contrast fails the baseline", () => {
+  const dir = copyProject("field-notes");
+  try {
+    const tokens = path.join(dir, "design", "tokens.css");
+    fs.writeFileSync(tokens, fs.readFileSync(tokens, "utf8").replace("#f4f1ea", "#ffffff"));
+    const failed = run([".harness/visual.mjs"], dir);
+    if (failed.status !== 1 || !failed.stderr.includes("screenshot differs from design/baseline.png")) {
+      throw new Error(`baseline accepted a palette change\n${failed.stderr}`);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

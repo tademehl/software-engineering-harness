@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "id": "open-relay",
+      "apply": "release/open-relay.mjs",
+      "verify": "release/verify-relay.mjs",
+      "rollback": "release/close-relay.mjs"
+    }
+  ]
+}

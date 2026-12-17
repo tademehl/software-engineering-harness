@@ -1,0 +1,143 @@
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import path from "node:path";
+import { openPage } from "./browser.mjs";
+
+const cache = new Map();
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function runNode(root, args) {
+  const result = spawnSync(process.execPath, args, {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 180000,
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  if (result.status !== 0) {
+    const detail = `${result.stderr ?? ""}\n${result.stdout ?? ""}`.trim().split(/\r?\n/).slice(-30).join("\n");
+    throw new Error(`build failed\n${detail}`);
+  }
+}
+
+export function detectSurface(root) {
+  const resolved = path.resolve(root);
+  const pkgPath = path.join(resolved, "package.json");
+  let deps = {};
+  if (fs.existsSync(pkgPath)) {
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+  }
+  if (deps.next) return { kind: "next" };
+  if (deps.vite) return { kind: "vite" };
+  if (fs.existsSync(path.join(resolved, "src", "index.html"))) return { kind: "static", urlPath: "/src/index.html" };
+  if (fs.existsSync(path.join(resolved, "index.html"))) return { kind: "static", urlPath: "/index.html" };
+  return { kind: "none" };
+}
+
+function viteOutDir(root) {
+  for (const name of ["vite.config.ts", "vite.config.mts", "vite.config.js", "vite.config.mjs"]) {
+    const file = path.join(root, name);
+    if (!fs.existsSync(file)) continue;
+    const match = fs.readFileSync(file, "utf8").match(/outDir\s*:\s*["']([^"']+)["']/);
+    if (!match) continue;
+    if (path.isAbsolute(match[1]) || match[1].split(/[/\\]/).includes("..")) throw new Error("vite outDir escapes the project");
+    return path.join(root, match[1]);
+  }
+  return path.join(root, "dist");
+}
+
+async function waitForUrl(url) {
+  const started = Date.now();
+  while (Date.now() - started < 30000) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      if (response.ok || response.status < 500) return;
+    } catch {
+      // The server is still starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error("next start did not become ready");
+}
+
+async function prepare(root) {
+  if (cache.has(root)) return cache.get(root);
+  const surface = detectSurface(root);
+  if (surface.kind === "none") {
+    const prepared = { kind: "none" };
+    cache.set(root, prepared);
+    return prepared;
+  }
+  if (surface.kind === "static") {
+    const prepared = { kind: "static", serveRoot: root, urlPath: surface.urlPath };
+    cache.set(root, prepared);
+    return prepared;
+  }
+  if (surface.kind === "vite") {
+    const bin = path.join(root, "node_modules", "vite", "bin", "vite.js");
+    if (!fs.existsSync(bin)) throw new Error("vite is not installed");
+    runNode(root, [bin, "build"]);
+    const outDir = viteOutDir(root);
+    if (!fs.existsSync(path.join(outDir, "index.html"))) throw new Error("vite build did not write index.html");
+    const prepared = { kind: "static", serveRoot: outDir, urlPath: "/index.html" };
+    cache.set(root, prepared);
+    return prepared;
+  }
+  const bin = path.join(root, "node_modules", "next", "dist", "bin", "next");
+  if (!fs.existsSync(bin)) throw new Error("next is not installed");
+  runNode(root, [bin, "build"]);
+  const port = await freePort();
+  const child = spawn(process.execPath, [bin, "start", "-H", "127.0.0.1", "-p", String(port)], {
+    cwd: root,
+    stdio: "ignore",
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  child.unref();
+  const url = `http://127.0.0.1:${port}/`;
+  try {
+    await waitForUrl(url);
+  } catch (error) {
+    child.kill("SIGKILL");
+    throw error;
+  }
+  const prepared = { kind: "url", url, close: () => child.kill("SIGKILL") };
+  cache.set(root, prepared);
+  return prepared;
+}
+
+export function closeSurfaces() {
+  for (const prepared of cache.values()) {
+    try {
+      prepared.close?.();
+    } catch {
+      // The server may already have exited.
+    }
+  }
+  cache.clear();
+}
+
+process.on("exit", () => {
+  closeSurfaces();
+});
+
+export async function withSurface(root, fn) {
+  const prepared = await prepare(path.resolve(root));
+  if (prepared.kind === "none") return { applicable: false };
+  if (prepared.kind === "static") {
+    await openPage(root, fn, { serveRoot: prepared.serveRoot, urlPath: prepared.urlPath });
+    return { applicable: true };
+  }
+  await openPage(root, fn, { url: prepared.url });
+  return { applicable: true };
+}

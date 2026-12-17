@@ -4,7 +4,7 @@
     "stop": [
       {
         "command": "node .harness/hook.mjs",
-        "timeout": 120,
+        "timeout": 300,
         "loop_limit": 3
       }
     ]

@@ -54,3 +54,39 @@ test("a planted private key, access key, live secret, and token fail", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a nested invalid lock, a renamed file, and a gitleaks ignore file do not hide a secret", () => {
+  const dir = copyProject("field-notes");
+  try {
+    const header = ["-----BEGIN ", "PRIVATE KEY-----"].join("");
+    const pemHeader = ["-----BEGIN ", "RSA PRIVATE KEY-----"].join("");
+    const pemEnd = ["-----END ", "RSA PRIVATE KEY-----"].join("");
+    const pem = `${pemHeader}\nMIIEogIBAAKCAQEAtesttesttesttesttesttesttesttesttesttesttesttest\n${pemEnd}\n`;
+    fs.mkdirSync(path.join(dir, "hidden"));
+    fs.writeFileSync(path.join(dir, "hidden", "harness.lock"), "not-json\n");
+    fs.writeFileSync(path.join(dir, "hidden", "secret.txt"), `${header}\n`);
+    fs.writeFileSync(path.join(dir, "hidden", "tokens.css"), ":root {}\n");
+    fs.writeFileSync(path.join(dir, "photo.png"), `${header}\n`);
+    fs.writeFileSync(path.join(dir, "nulled.txt"), `\0${header}\n`);
+    const pemPath = path.join(dir, "pem.txt");
+    fs.writeFileSync(pemPath, pem);
+    fs.writeFileSync(path.join(dir, ".gitleaksignore"), `${pemPath}:private-key:1\n`);
+    const failed = run([".harness/security.mjs"], dir);
+    if (failed.status !== 1) throw new Error(`status ${failed.status}\n${failed.stderr}`);
+    for (const expected of [
+      "security: private key in hidden/secret.txt",
+      "security: private key in photo.png",
+      "security: private key in nulled.txt",
+      "security: gitleaks private-key in pem.txt",
+    ]) {
+      if (!failed.stderr.includes(expected)) throw new Error(`missing ${expected}\n${failed.stderr}`);
+    }
+    if (failed.stderr.includes(pemHeader)) throw new Error("the failure printed a secret value");
+    const design = run([".harness/check.mjs"], dir);
+    if (design.status !== 1 || !design.stderr.includes("hidden/tokens.css") || !design.stderr.includes("invalid nested harness.lock")) {
+      throw new Error(`invalid lock concealed a token\n${design.stderr}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

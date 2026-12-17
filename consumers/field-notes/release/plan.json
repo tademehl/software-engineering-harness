@@ -3,6 +3,7 @@
     {
       "id": "publish-note",
       "apply": "release/publish-note.mjs",
+      "verify": "release/verify-note.mjs",
       "rollback": "release/unpublish-note.mjs"
     }
   ]

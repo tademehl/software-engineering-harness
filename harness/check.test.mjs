@@ -117,6 +117,7 @@ test("the second consumer is a separate design slot", () => {
     const full = path.join(consumer, file);
     if (!fs.statSync(full).isFile()) continue;
     const ext = path.extname(full);
+    if (file === path.join("design", "baseline.png")) continue;
     if ([".png", ".jpg", ".svg", ".woff", ".woff2", ".sql", ".env"].includes(ext)) {
       throw new Error(`unexpected asset in field-notes: ${file}`);
     }
@@ -158,10 +159,31 @@ test("remove leaves the design slot and drops the pin", () => {
   }
 });
 
+function writeRelease(dir) {
+  fs.mkdirSync(path.join(dir, "release"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "release", "apply.mjs"),
+    'import fs from "node:fs";\nimport path from "node:path";\nfs.writeFileSync(path.join(process.argv[2], "out.txt"), "1\\n");\n',
+  );
+  fs.writeFileSync(
+    path.join(dir, "release", "verify.mjs"),
+    'import fs from "node:fs";\nimport path from "node:path";\nif (fs.readFileSync(path.join(process.argv[2], "out.txt"), "utf8") !== "1\\n") process.exit(1);\n',
+  );
+  fs.writeFileSync(
+    path.join(dir, "release", "rollback.mjs"),
+    'import fs from "node:fs";\nimport path from "node:path";\nfs.unlinkSync(path.join(process.argv[2], "out.txt"));\n',
+  );
+  fs.writeFileSync(
+    path.join(dir, "release", "plan.json"),
+    `${JSON.stringify({ steps: [{ id: "ship", apply: "release/apply.mjs", verify: "release/verify.mjs", rollback: "release/rollback.mjs" }] }, null, 2)}\n`,
+  );
+}
+
 test("the stop hook asks for a fix only when the check fails", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-hook-"));
   try {
     run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
+    writeRelease(dir);
     const passed = run([".harness/hook.mjs"], dir, JSON.stringify({ status: "completed" }));
     if (passed.stdout.trim() !== "{}") throw new Error(passed.stdout);
     fs.writeFileSync(path.join(dir, "brand.tokens.css"), ":root {}\n");
@@ -174,5 +196,76 @@ test("the stop hook asks for a fix only when the check fails", () => {
     if (aborted.stdout.trim() !== "{}") throw new Error(aborted.stdout);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an empty lock, a missing hook, and a foreign version fail", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-empty-lock-"));
+  try {
+    run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
+    const lockPath = path.join(dir, "harness.lock");
+    const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
+    fs.writeFileSync(lockPath, `${JSON.stringify({ ...lock, files: {} }, null, 2)}\n`);
+    const empty = run([path.join(dir, ".harness", "check.mjs")], dir);
+    if (empty.status !== 1 || !empty.stderr.includes("pin missing")) throw new Error(`empty lock passed\n${empty.stderr}`);
+    fs.writeFileSync(lockPath, `${JSON.stringify(lock, null, 2)}\n`);
+    fs.unlinkSync(path.join(dir, ".cursor", "hooks.json"));
+    const hook = run([path.join(dir, ".harness", "check.mjs")], dir);
+    if (hook.status !== 1 || !hook.stderr.includes("missing harness stop hook")) throw new Error(hook.stderr);
+    fs.writeFileSync(lockPath, `${JSON.stringify({ ...lock, version: "0.0.0" }, null, 2)}\n`);
+    const version = run([path.join(repo, "harness", "check.mjs"), dir], repo);
+    if (version.status !== 1 || !version.stderr.includes("0.0.0")) throw new Error(version.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("adopt keeps project files and existing hooks, and remove does not follow a tampered lock", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-keep-"));
+  const outside = path.join(os.tmpdir(), `harness-outside-${process.pid}.txt`);
+  try {
+    fs.mkdirSync(path.join(dir, ".cursor", "rules"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, ".cursor", "hooks.json"),
+      `${JSON.stringify({ version: 1, hooks: { stop: [{ command: "node scripts/project-stop.mjs" }] } }, null, 2)}\n`,
+    );
+    fs.writeFileSync(path.join(dir, ".cursor", "environment.json"), `${JSON.stringify({ install: "npm ci" })}\n`);
+    fs.writeFileSync(path.join(dir, ".cursor", "rules", "local.mdc"), "project rule\n");
+    const adopted = run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
+    if (adopted.status !== 0) throw new Error(adopted.stderr);
+    fs.writeFileSync(path.join(dir, ".harness", "project-notes.txt"), "keep me\n");
+    const again = run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
+    if (again.status !== 0) throw new Error(again.stderr);
+    if (fs.readFileSync(path.join(dir, ".harness", "project-notes.txt"), "utf8") !== "keep me\n") {
+      throw new Error("adopt deleted an unrelated harness file");
+    }
+    const hooks = JSON.parse(fs.readFileSync(path.join(dir, ".cursor", "hooks.json"), "utf8"));
+    const commands = hooks.hooks.stop.map((hook) => hook.command);
+    if (!commands.includes("node scripts/project-stop.mjs") || !commands.includes("node .harness/hook.mjs")) {
+      throw new Error(`hooks were not merged\n${JSON.stringify(hooks)}`);
+    }
+    if (fs.readFileSync(path.join(dir, ".cursor", "environment.json"), "utf8") !== `${JSON.stringify({ install: "npm ci" })}\n`) {
+      throw new Error("adopt changed the cloud environment file");
+    }
+    fs.writeFileSync(outside, "keep\n");
+    fs.mkdirSync(path.join(dir, "design"));
+    fs.writeFileSync(path.join(dir, "design", "tokens.css"), ":root {}\n");
+    const lock = JSON.parse(fs.readFileSync(path.join(dir, "harness.lock"), "utf8"));
+    lock.files["design/tokens.css"] = "deadbeef";
+    lock.files["../outside.txt"] = "deadbeef";
+    fs.writeFileSync(path.join(dir, "harness.lock"), `${JSON.stringify(lock, null, 2)}\n`);
+    const removed = run([path.join(repo, "harness", "remove.mjs"), dir], repo);
+    if (removed.status !== 0) throw new Error(removed.stderr);
+    if (!fs.existsSync(path.join(dir, "design", "tokens.css"))) throw new Error("remove deleted design/tokens.css");
+    if (fs.readFileSync(outside, "utf8") !== "keep\n") throw new Error("remove followed a path outside the project");
+    if (!fs.existsSync(path.join(dir, ".harness", "project-notes.txt"))) throw new Error("remove deleted an unrelated file");
+    const after = JSON.parse(fs.readFileSync(path.join(dir, ".cursor", "hooks.json"), "utf8"));
+    if (after.hooks.stop.some((hook) => hook.command === "node .harness/hook.mjs")) throw new Error("remove left the harness hook");
+    if (!after.hooks.stop.some((hook) => hook.command === "node scripts/project-stop.mjs")) throw new Error("remove deleted a project hook");
+    if (!fs.existsSync(path.join(dir, ".cursor", "environment.json"))) throw new Error("remove deleted the cloud environment");
+    if (!fs.existsSync(path.join(dir, ".cursor", "rules", "local.mdc"))) throw new Error("remove deleted a project rule");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(outside, { force: true });
   }
 });

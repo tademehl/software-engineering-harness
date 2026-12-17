@@ -1,7 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { openPage } from "./browser.mjs";
+import { interact } from "./interact.mjs";
+import { detectSurface, withSurface } from "./surface.mjs";
+
+const MAX_DIFF_RATIO = 0.005;
+const AXE = `(() => {
+  if (!globalThis.axe) return null;
+  return axe.run(document, {
+    runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
+    resultTypes: ["violations"],
+  }).then((result) => result.violations.map((item) => ({
+    id: item.id,
+    target: item.nodes.slice(0, 3).map((node) => String(node.target)),
+  })));
+})()`;
 
 const MEASURE = `(() => {
   const parse = (value) => {
@@ -60,32 +73,81 @@ const MEASURE = `(() => {
   return { contrast, images };
 })()`;
 
-export async function visualCheck(root) {
-  const resolved = path.resolve(root);
-  if (!fs.existsSync(path.join(resolved, "src"))) return { ok: true, lines: [] };
-  if (!fs.existsSync(path.join(resolved, "src", "index.html"))) {
-    return { ok: false, lines: ["visual: missing src/index.html"] };
+const COMPARE = `async (current, previous) => {
+  const decode = async (b64) => {
+    const blob = await (await fetch("data:image/png;base64," + b64)).blob();
+    const bmp = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bmp.width;
+    canvas.height = bmp.height;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(bmp, 0, 0);
+    return ctx.getImageData(0, 0, bmp.width, bmp.height);
+  };
+  const left = await decode(current);
+  const right = await decode(previous);
+  if (left.width !== right.width || left.height !== right.height) return { mismatch: "size" };
+  let diff = 0;
+  let drift = 0;
+  const total = left.width * left.height;
+  for (let i = 0; i < left.data.length; i += 4) {
+    const red = Math.abs(left.data[i] - right.data[i]);
+    const green = Math.abs(left.data[i + 1] - right.data[i + 1]);
+    const blue = Math.abs(left.data[i + 2] - right.data[i + 2]);
+    drift += red + green + blue;
+    if (red > 24 || green > 24 || blue > 24) diff += 1;
   }
-  let measured;
-  await openPage(resolved, async (page) => {
-    await page.click('[data-check="reveal"]');
-    measured = await page.evaluate(MEASURE);
-    if (page.exceptions.length) measured.exceptions = page.exceptions;
-  });
+  return { diff, total, ratio: total ? diff / total : 0, mean: total ? drift / (total * 3) : 0 };
+}`;
+
+export async function visualCheck(root, options = {}) {
+  if (detectSurface(root).kind === "none") return { ok: true, status: "not-applicable", lines: [] };
+  const axePath = path.join(path.dirname(fileURLToPath(import.meta.url)), "vendor", "axe.min.js");
+  if (!fs.existsSync(axePath)) return { ok: false, status: "fail", lines: ["visual: axe-core is missing"] };
+  const axeSource = fs.readFileSync(axePath, "utf8");
   const lines = [];
-  for (const item of measured.contrast ?? []) {
-    lines.push(`visual: contrast ${item.ratio} below 4.5: ${item.text}`);
+  let shot;
+  await withSurface(root, async (page) => {
+    lines.push(...(await interact(page)));
+    const measured = await page.evaluate(MEASURE);
+    for (const item of measured?.contrast ?? []) lines.push(`visual: contrast ${item.ratio} below 4.5: ${item.text}`);
+    for (const image of measured?.images ?? []) lines.push(`visual: ${image} missing alt`);
+    for (const error of page.exceptions) lines.push(`visual: uncaught exception: ${error}`);
+    await page.evaluate(axeSource);
+    const violations = await page.evaluate(AXE);
+    if (!violations) lines.push("visual: axe-core did not load");
+    else for (const item of violations) lines.push(`visual: axe ${item.id} ${item.target.join(" ")}`);
+    shot = await page.screenshot();
+    const baseline = path.join(path.resolve(root), "design", "baseline.png");
+    if (!options.record && fs.existsSync(baseline)) {
+      const compared = await page.evaluate(COMPARE, shot.toString("base64"), fs.readFileSync(baseline).toString("base64"));
+      if (!compared) lines.push("visual: screenshot comparison did not run");
+      else if (compared.mismatch) lines.push(`visual: baseline ${compared.mismatch}`);
+      else if (compared.ratio > MAX_DIFF_RATIO || compared.mean > 2) {
+        lines.push(`visual: screenshot differs from design/baseline.png (${compared.ratio.toFixed(4)}, mean ${compared.mean.toFixed(2)})`);
+      }
+    } else if (!options.record) lines.push("visual: missing design/baseline.png");
+  });
+  if (options.record) {
+    if (!shot) lines.push("visual: screenshot was not captured");
+    else {
+      const baseline = path.join(path.resolve(root), "design", "baseline.png");
+      fs.mkdirSync(path.dirname(baseline), { recursive: true });
+      fs.writeFileSync(baseline, shot);
+      lines.push("visual: recorded design/baseline.png");
+    }
   }
-  for (const image of measured.images ?? []) lines.push(`visual: ${image} missing alt`);
-  for (const error of measured.exceptions ?? []) lines.push(`visual: uncaught exception: ${error}`);
-  return { ok: lines.length === 0, lines };
+  return { ok: lines.length === 0, status: lines.length === 0 ? "pass" : "fail", lines };
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invoked) {
-  const root = process.argv[2] ? path.resolve(process.argv[2]) : process.cwd();
+  const record = process.argv.includes("--record");
+  const args = process.argv.slice(2).filter((arg) => arg !== "--record");
+  const root = args[0] ? path.resolve(args[0]) : process.cwd();
+  if (record) console.log("qualification: incomplete");
   try {
-    const result = await visualCheck(root);
+    const result = await visualCheck(root, { record });
     if (!result.ok) {
       for (const line of result.lines) console.error(line);
       process.exit(1);

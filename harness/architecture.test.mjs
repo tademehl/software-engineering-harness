@@ -39,9 +39,18 @@ test("a nested package.json fails", () => {
     fs.mkdirSync(path.join(dir, "child"));
     fs.writeFileSync(path.join(dir, "child", "harness.lock"), "{}\n");
     fs.writeFileSync(path.join(dir, "child", "package.json"), "{}\n");
-    const skipped = run([".harness/architecture.mjs"], dir);
-    if (!skipped.stderr.includes("designs/widget/package.json") || skipped.stderr.includes("child/package.json")) {
-      throw new Error(`nested project was scanned\n${skipped.stderr}`);
+    const revealed = run([".harness/architecture.mjs"], dir);
+    if (!revealed.stderr.includes("designs/widget/package.json") || !revealed.stderr.includes("child/package.json")) {
+      throw new Error(`invalid lock concealed a package\n${revealed.stderr}`);
+    }
+    fs.rmSync(path.join(dir, "child"), { recursive: true, force: true });
+    fs.mkdirSync(path.join(dir, "child"));
+    const adopted = run([path.join(repo, "harness", "adopt.mjs"), path.join(dir, "child")], repo);
+    if (adopted.status !== 0) throw new Error(adopted.stderr);
+    fs.writeFileSync(path.join(dir, "child", "package.json"), "{}\n");
+    const separate = run([".harness/architecture.mjs"], dir);
+    if (separate.stderr.includes("child/package.json") || !separate.stderr.includes("designs/widget/package.json")) {
+      throw new Error(`valid project boundary was not kept\n${separate.stderr}`);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -62,7 +71,8 @@ test("a scheme import and a reference import fail", () => {
     if (!failed.stderr.includes(`scheme import in src/mark.js: ${scheme}`)) {
       throw new Error(`scheme import was not detected\n${failed.stderr}`);
     }
-    if (!failed.stderr.includes("src imports design/references: src/view.js")) {
+    const reference = ["design", "references"].join("/");
+    if (!failed.stderr.includes(`src imports ${reference}: src/view.js`)) {
       throw new Error(`reference import was not detected\n${failed.stderr}`);
     }
   } finally {

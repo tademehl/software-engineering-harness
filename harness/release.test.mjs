@@ -42,6 +42,37 @@ test("a rollback that leaves state behind fails", () => {
   }
 });
 
+test("a missing plan, a no-op deploy, and a write outside the isolated state fail", () => {
+  const missing = fs.mkdtempSync(path.join(os.tmpdir(), "harness-noplan-"));
+  const noop = copyProject("field-notes");
+  const outside = copyProject("kiln");
+  try {
+    const missingResult = run([path.join(repo, ".harness", "release.mjs"), missing], repo);
+    if (missingResult.status !== 1 || !missingResult.stderr.includes("missing release/plan.json")) {
+      throw new Error(`missing plan passed\n${missingResult.stderr}`);
+    }
+    fs.writeFileSync(path.join(noop, "release", "publish-note.mjs"), "process.exit(0);\n");
+    fs.writeFileSync(path.join(noop, "release", "unpublish-note.mjs"), "process.exit(0);\n");
+    fs.writeFileSync(path.join(noop, "release", "verify-note.mjs"), "process.exit(1);\n");
+    const noopResult = run([".harness/release.mjs"], noop);
+    if (noopResult.status !== 1 || !noopResult.stderr.includes("did not change isolated state")) {
+      throw new Error(`no-op deploy passed\n${noopResult.stderr}`);
+    }
+    fs.writeFileSync(
+      path.join(outside, "release", "record-cone.mjs"),
+      'import fs from "node:fs";\nimport path from "node:path";\nimport { fileURLToPath } from "node:url";\nconst project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");\nfs.writeFileSync(path.join(project, "SHIPPED"), "x");\nfs.writeFileSync(path.join(process.argv[2], "marker"), "x");\n',
+    );
+    const outsideResult = run([".harness/release.mjs"], outside);
+    if (outsideResult.status !== 1 || !outsideResult.stderr.includes("changed the project")) {
+      throw new Error(`outside write passed\n${outsideResult.stderr}`);
+    }
+  } finally {
+    fs.rmSync(missing, { recursive: true, force: true });
+    fs.rmSync(noop, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test("a step with no rollback fails before it runs", () => {
   const dir = copyProject("field-notes");
   try {

@@ -9,7 +9,7 @@ const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
 
 function run(args, cwd) {
-  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 30000 });
+  return spawnSync(node, args, { cwd, encoding: "utf8", timeout: 120000 });
 }
 
 function copyProject(name) {

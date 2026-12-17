@@ -3,6 +3,7 @@
     {
       "id": "record-cone",
       "apply": "release/record-cone.mjs",
+      "verify": "release/verify-cone.mjs",
       "rollback": "release/withdraw-cone.mjs"
     }
   ]
