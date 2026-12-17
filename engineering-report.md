@@ -4,10 +4,10 @@
 
 <!-- verified:start -->
 {
-  "branch": "cursor/harness-audit-fixes-aee4",
+  "branch": "cursor/harbor-evening-title-1352",
   "baseline": "ceb4da9825e02c099ee931ca93e5c44758df2d91",
   "revision": "printed by node .harness/audit.mjs as revision",
-  "pr": "https://github.com/tademehl/software-engineering-harness/pull/2",
+  "pr": null,
   "checks": [
     "design-slot",
     "dependency",
