@@ -1,0 +1,6 @@
+---
+description: software-engineering-harness@0.11.0
+alwaysApply: true
+---
+
+Read AGENTS.md and engineering-report.md. The Verified section is generated. The Judgment section is marked and is not a fact. Run `node .harness/qualify.mjs`. Keep chat short. When the same mistake shows up again, change the architecture, narrow the API, or add a deterministic check.

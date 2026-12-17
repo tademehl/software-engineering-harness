@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Field notes</title>
+    <link rel="stylesheet" href="../design/components/note.css" />
+  </head>
+  <body>
+    <button type="button" data-check="reveal">Show the note</button>
+    <p class="note" data-check="result" hidden>A local note.</p>
+    <script>
+      document.querySelector('[data-check="reveal"]').addEventListener("click", () => {
+        document.querySelector('[data-check="result"]').hidden = false;
+      });
+    </script>
+  </body>
+</html>
