@@ -80,6 +80,22 @@ test("a token file outside design fails, and an exception allows it", () => {
   }
 });
 
+test("a checker started from another directory still sees its own project", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-away-"));
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "harness-cwd-"));
+  try {
+    run([path.join(repo, "harness", "adopt.mjs"), dir], repo);
+    fs.writeFileSync(path.join(dir, "brand.tokens.css"), ":root { --ink: #111111; }\n");
+    const failed = run([path.join(dir, ".harness", "check.mjs")], outside);
+    if (failed.status !== 1 || !failed.stderr.includes("token file outside design/: brand.tokens.css")) {
+      throw new Error(`planted file was accepted from another directory\nstatus=${failed.status}\n${failed.stderr}`);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test("a nested project keeps its own design slot", () => {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "harness-parent-"));
   const child = path.join(parent, "child");

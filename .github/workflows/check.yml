@@ -53,7 +53,7 @@ jobs:
           dir=$(mktemp -d)
           node harness/adopt.mjs "$dir"
           printf '%s\n' ':root { --ink: #111111; }' > "$dir/brand.tokens.css"
-          if node "$dir/.harness/check.mjs"; then
+          if node "$dir/.harness/check.mjs" "$dir"; then
             echo "planted token file was accepted"
             exit 1
           fi

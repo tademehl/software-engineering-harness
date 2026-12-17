@@ -276,7 +276,7 @@ export function check(root) {
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invoked) {
-  const root = process.argv[2] ? path.resolve(process.argv[2]) : process.cwd();
+  const root = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const result = check(root);
   if (!result.ok) {
     for (const line of result.lines) console.error(line);
