@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { check } from "./check.mjs";
+import { runChecks } from "./run.mjs";
 
 const raw = fs.readFileSync(0, "utf8");
 let input = {};
@@ -11,7 +11,7 @@ if (input.status && input.status !== "completed") {
 
 let result;
 try {
-  result = check(process.cwd());
+  result = await runChecks(process.cwd());
 } catch (error) {
   result = { ok: false, lines: [error.message] };
 }
@@ -23,6 +23,6 @@ if (result.ok) {
 
 process.stdout.write(
   `${JSON.stringify({
-    followup_message: `Design-slot check failed: ${result.lines.join("; ")}. Token files belong in design/. An intentional exception is an allow entry in design/exceptions.json with a path and an id.`,
+    followup_message: `Harness checks failed: ${result.lines.join("; ")}.`,
   })}\n`,
 );

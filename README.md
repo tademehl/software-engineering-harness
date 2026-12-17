@@ -31,8 +31,7 @@ This deletes the pin, `.harness/`, the harness rule, and the hook this harness w
 ## Check
 
 ```
-node .harness/check.mjs
-node .harness/browser-check.mjs
+node .harness/run.mjs
 ```
 
-`check.mjs` exits 0 when the pinned files match `harness.lock` and every token file is in `design/` or listed in `design/exceptions.json`. `browser-check.mjs` opens `src/index.html` in Chrome when the project has a `src/` directory. The page needs a non-empty title, a `data-check="reveal"` control, and a `data-check="result"` element that becomes visible when that control is clicked.
+The runner exits 0 only when every pinned check passes. It prints every failure. When the project has a `src/` directory, the browser check opens `src/index.html` in Chrome. That page needs a non-empty title, a `data-check="reveal"` control, and a `data-check="result"` element that becomes visible when that control is clicked.

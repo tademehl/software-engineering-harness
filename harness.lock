@@ -1,10 +1,11 @@
 {
   "name": "software-engineering-harness",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "files": {
     ".harness/check.mjs": "0a5a87cb3283bd61c9ece8d59da8f94c9f044ce19ffa610bf006ad08e59504fd",
-    ".harness/hook.mjs": "1a1c0fc4bec48c118957fbdc168c64c1ea4b513132ed56b92adc5d5db32291b0",
-    ".harness/browser.mjs": "9eb09170c993fb1be3a2b3d20fa562a3d65e5a169c87de70c0f04d0971a9f39d",
-    ".harness/browser-check.mjs": "66a86d829eaa073f8d41671fecd01188925cb3e3a5f1f372e5ff22742c873e65"
+    ".harness/hook.mjs": "79614a392d232858e7e21b5340917bede66c060b5c959683cdae7d2467ae1ceb",
+    ".harness/browser.mjs": "d222ec6f4d82319306c1a5b585e2418466e440d51bd30a97b708a950982054dc",
+    ".harness/browser-check.mjs": "66a86d829eaa073f8d41671fecd01188925cb3e3a5f1f372e5ff22742c873e65",
+    ".harness/run.mjs": "c1d0abc5c23ebeaba18b4eb21d357f3ab2e96154b204be0ddb17dbf7f569fa42"
   }
 }

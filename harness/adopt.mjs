@@ -12,12 +12,13 @@ const copies = [
   ["hook.mjs", path.join(".harness", "hook.mjs")],
   ["browser.mjs", path.join(".harness", "browser.mjs")],
   ["browser-check.mjs", path.join(".harness", "browser-check.mjs")],
+  ["run.mjs", path.join(".harness", "run.mjs")],
 ];
 
 const hooks = {
   version: 1,
   hooks: {
-    stop: [{ command: "node .harness/hook.mjs", timeout: 30, loop_limit: 3 }],
+    stop: [{ command: "node .harness/hook.mjs", timeout: 120, loop_limit: 3 }],
   },
 };
 
