@@ -4,10 +4,10 @@
 
 <!-- verified:start -->
 {
-  "branch": "cursor/harness-audit-fixes-aee4",
-  "baseline": "ceb4da9825e02c099ee931ca93e5c44758df2d91",
+  "branch": "cursor/adopted-pilot-aee4",
+  "baseline": null,
   "revision": "printed by node .harness/audit.mjs as revision",
-  "pr": "https://github.com/tademehl/software-engineering-harness/pull/2",
+  "pr": null,
   "checks": [
     "design-slot",
     "dependency",
@@ -23,9 +23,7 @@
   ],
   "mutations": [],
   "visual": {
-    "compared": true,
-    "changed": false,
-    "previous": null
+    "compared": false
   },
   "budget": {
     "maxDomNodes": 30,
@@ -40,6 +38,7 @@
     ".cursor/CLOUD.md",
     ".cursor/rules/repeated-mistakes.mdc",
     ".cursor/hooks.json",
+    ".github/workflows/check.yml",
     "harness.lock"
   ],
   "links": [
