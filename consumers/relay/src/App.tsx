@@ -9,7 +9,7 @@ export function App() {
         Open the relay
       </button>
       <p className="panel" data-check="result" hidden={!open}>
-        Relay is open.
+        Listening
       </p>
     </>
   );
