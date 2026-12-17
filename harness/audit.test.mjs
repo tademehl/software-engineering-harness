@@ -57,6 +57,28 @@ test("an audit is bound to the committed revision and ignores a saved log", { ti
   }
 });
 
+test("a change outside the project does not dirty its revision", { timeout: 180000 }, () => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "harness-siblings-"));
+  const dir = path.join(parent, "field-notes");
+  try {
+    fs.cpSync(path.join(repo, "consumers", "field-notes"), dir, { recursive: true });
+    git(["init"], parent);
+    git(["add", "-A"], parent);
+    const committed = git(["commit", "-m", "pin"], parent);
+    if (committed.status !== 0) throw new Error(committed.stderr);
+    fs.writeFileSync(path.join(parent, "other.txt"), "outside\n");
+    const clean = run([".harness/audit.mjs"], dir);
+    if (clean.status !== 0) throw new Error(`sibling change failed this project\n${clean.stderr}\n${clean.stdout}`);
+    fs.writeFileSync(path.join(dir, "brand.tokens.css"), ":root {}\n");
+    const dirty = run([".harness/audit.mjs"], dir);
+    if (dirty.status !== 1 || !dirty.stderr.includes("not a revision pass")) {
+      throw new Error(`a local change was ignored\n${dirty.stderr}`);
+    }
+  } finally {
+    fs.rmSync(parent, { recursive: true, force: true });
+  }
+});
+
 test("a success log does not hide a committed defect", { timeout: 180000 }, () => {
   const dir = copyProject("kiln");
   try {

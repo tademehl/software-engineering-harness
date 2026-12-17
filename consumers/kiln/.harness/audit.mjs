@@ -6,7 +6,7 @@ import { runChecks } from "./run.mjs";
 
 function revision(root) {
   const sha = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
-  const status = spawnSync("git", ["status", "--porcelain", "-uall"], { cwd: root, encoding: "utf8" });
+  const status = spawnSync("git", ["status", "--porcelain", "-uall", "--", "."], { cwd: root, encoding: "utf8" });
   if (sha.status !== 0 || status.status !== 0) return { sha: null, dirty: true };
   return { sha: sha.stdout.trim(), dirty: status.stdout.length > 0 };
 }
