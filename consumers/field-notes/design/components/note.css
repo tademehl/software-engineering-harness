@@ -1,0 +1,7 @@
+@import "../tokens.css";
+
+.note {
+  color: var(--color-ink);
+  background: var(--color-paper);
+  font-family: var(--font-body);
+}

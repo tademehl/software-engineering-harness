@@ -1,0 +1,8 @@
+{
+  "name": "software-engineering-harness",
+  "version": "0.1.0",
+  "files": {
+    ".harness/check.mjs": "d17ee5bd3cdf3d79edd5cbb0729e3c483856cc9aefb1d0da43262cc98ba3592d",
+    ".harness/hook.mjs": "1a1c0fc4bec48c118957fbdc168c64c1ea4b513132ed56b92adc5d5db32291b0"
+  }
+}

@@ -1,0 +1,83 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, "..");
+const version = fs.readFileSync(path.join(repoRoot, "VERSION"), "utf8").trim();
+const ruleRel = path.join(".cursor", "rules", "repeated-mistakes.mdc");
+const copies = [
+  ["check.mjs", path.join(".harness", "check.mjs")],
+  ["hook.mjs", path.join(".harness", "hook.mjs")],
+];
+
+const hooks = {
+  version: 1,
+  hooks: {
+    stop: [{ command: "node .harness/hook.mjs", timeout: 30, loop_limit: 3 }],
+  },
+};
+
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
+function writeFile(file, contents) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, contents);
+}
+
+function sha256(contents) {
+  return crypto.createHash("sha256").update(contents).digest("hex");
+}
+
+function isOurHooks(value) {
+  if (!value || value.version !== 1) return false;
+  const names = Object.keys(value.hooks ?? {});
+  if (names.length !== 1 || names[0] !== "stop") return false;
+  const stop = value.hooks.stop;
+  if (!Array.isArray(stop) || stop.length !== 1) return false;
+  const hook = stop[0];
+  return hook.command === "node .harness/hook.mjs";
+}
+
+if (!/^\d+\.\d+\.\d+$/.test(version)) fail("VERSION must be major.minor.patch");
+const target = process.argv[2];
+if (!target) fail("usage: node harness/adopt.mjs <project>");
+const root = path.resolve(target);
+if (!fs.existsSync(root) || !fs.statSync(root).isDirectory()) fail(`not a directory: ${root}`);
+
+const rule = fs.readFileSync(path.join(here, "repeated-mistakes.mdc"));
+if (!rule.includes(`software-engineering-harness@${version}`)) {
+  fail("VERSION does not match harness/repeated-mistakes.mdc");
+}
+
+const ruleDest = path.join(root, ruleRel);
+if (fs.existsSync(ruleDest)) {
+  const existing = fs.readFileSync(ruleDest, "utf8");
+  if (!existing.includes("software-engineering-harness@")) {
+    fail(`refusing to replace ${ruleRel}`);
+  }
+}
+
+const hooksDest = path.join(root, ".cursor", "hooks.json");
+if (fs.existsSync(hooksDest)) {
+  const existing = JSON.parse(fs.readFileSync(hooksDest, "utf8"));
+  if (!isOurHooks(existing)) fail("refusing to replace .cursor/hooks.json");
+}
+
+const files = {};
+for (const [sourceName, rel] of copies) {
+  const contents = fs.readFileSync(path.join(here, sourceName));
+  writeFile(path.join(root, rel), contents);
+  files[rel.split(path.sep).join("/")] = sha256(contents);
+}
+
+writeFile(ruleDest, rule);
+writeFile(hooksDest, `${JSON.stringify(hooks, null, 2)}\n`);
+writeFile(
+  path.join(root, "harness.lock"),
+  `${JSON.stringify({ name: "software-engineering-harness", version, files }, null, 2)}\n`,
+);
