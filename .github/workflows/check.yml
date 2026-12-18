@@ -15,6 +15,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Check out the head branch
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            git checkout -B "$GITHUB_HEAD_REF" "${{ github.event.pull_request.head.sha }}"
+          else
+            git checkout -B "$GITHUB_REF_NAME" "$GITHUB_SHA"
+          fi
+      - name: Fetch the integration branch
+        run: git fetch origin "${{ github.base_ref || 'main' }}:refs/remotes/origin/${{ github.base_ref || 'main' }}"
       - uses: actions/setup-node@v4
         with:
           node-version: 22

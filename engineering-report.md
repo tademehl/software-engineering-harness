@@ -4,10 +4,10 @@
 
 <!-- verified:start -->
 {
-  "branch": "cursor/harness-audit-fixes-aee4",
-  "baseline": "ceb4da9825e02c099ee931ca93e5c44758df2d91",
+  "branch": "cursor/merge-revision-evidence-aee4",
+  "baseline": "5da1405182ad8aebc49a6ad4ee2ceb1f60ae0823",
   "revision": "printed by node .harness/audit.mjs as revision",
-  "pr": "https://github.com/tademehl/software-engineering-harness/pull/2",
+  "pr": "https://github.com/tademehl/software-engineering-harness/pull/5",
   "checks": [
     "design-slot",
     "dependency",
@@ -57,7 +57,7 @@
 
 objective: An adopted project keeps a generated engineering record, and a fresh agent can find it from the repository.
 scope: This repository and the example projects it adopts. The Janta site was not edited.
-decisions: The Verified section is regenerated from git. The revision SHA stays in the audit JSON, because this file is inside the revision and a pull-request checkout is a merge commit. Builds run in a temporary copy. A file created during qualification is listed and fails the audit.
+decisions: The Verified section is regenerated from git. A merge onto the default branch keeps the source branch, the merge-base of that merge's parents, and the pull request named by the merge. The revision SHA stays in the audit JSON because this file is inside the revision. Qualification runs on that merge revision before integration. Builds run in a temporary copy. A file created during qualification is listed and fails the audit.
 rejected: Copying the commit SHA into this file. Treating a missing CI run as a pass. Replacing an existing AGENTS.md, engineering report, rule, hook, or .cursor/environment.json.
 failed attempts: A cloud agent on 0.10.0, asked only to quote a preloaded rule, reported that none was preloaded. Harbor's Next.js build rewrote tsconfig.json, and later projects then looked dirty.
 unresolved: The saved cloud environment does not read .cursor/environment.json. Whether a fresh agent receives AGENTS.md is recorded after that run, not assumed here.

@@ -4,10 +4,10 @@
 
 <!-- verified:start -->
 {
-  "branch": "cursor/harness-audit-fixes-aee4",
-  "baseline": "ceb4da9825e02c099ee931ca93e5c44758df2d91",
+  "branch": "cursor/merge-revision-evidence-aee4",
+  "baseline": "5da1405182ad8aebc49a6ad4ee2ceb1f60ae0823",
   "revision": "printed by node .harness/audit.mjs as revision",
-  "pr": "https://github.com/tademehl/software-engineering-harness/pull/2",
+  "pr": "https://github.com/tademehl/software-engineering-harness/pull/5",
   "checks": [
     "design-slot",
     "dependency",
@@ -25,7 +25,7 @@
   "visual": {
     "compared": true,
     "changed": false,
-    "previous": null
+    "previous": "design/baseline.png"
   },
   "budget": {
     "maxDomNodes": 40,
