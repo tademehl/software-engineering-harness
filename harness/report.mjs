@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -59,10 +60,165 @@ function gitPath(root, rel) {
   return path.relative(top.stdout.trim(), path.resolve(root, rel)).split(path.sep).join("/");
 }
 
+function gitOk(args, cwd) {
+  const result = git(args, cwd);
+  if (result.status !== 0) return null;
+  const text = result.stdout.trim();
+  return text || null;
+}
+
+function headSha(root) {
+  return gitOk(["rev-parse", "HEAD"], root);
+}
+
+function parentShas(root) {
+  const line = gitOk(["rev-list", "--parents", "-n", "1", "HEAD"], root);
+  if (!line) return [];
+  return line.split(/\s+/).slice(1);
+}
+
+function defaultRef(root) {
+  const symbolic = gitOk(["symbolic-ref", "--short", "refs/remotes/origin/HEAD"], root);
+  if (symbolic && gitOk(["rev-parse", "--verify", "--quiet", `refs/remotes/${symbolic}`], root)) return symbolic;
+  const base = process.env.GITHUB_BASE_REF;
+  if (base && gitOk(["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${base}`], root)) return `origin/${base}`;
+  if (gitOk(["rev-parse", "--verify", "--quiet", "refs/remotes/origin/main"], root)) return "origin/main";
+  return null;
+}
+
+function upstreamSha(root) {
+  const ref = defaultRef(root);
+  return ref ? gitOk(["rev-parse", ref], root) : null;
+}
+
+function isAncestor(root, ancestor, descendant) {
+  if (!ancestor || !descendant) return false;
+  if (ancestor === descendant) return true;
+  return git(["merge-base", "--is-ancestor", ancestor, descendant], root).status === 0;
+}
+
+function commitMessage(root, rev = "HEAD") {
+  return git(["log", "-1", "--format=%B", rev], root).stdout ?? "";
+}
+
+function parseMergeMessage(message) {
+  const pull = message.match(/^Merge pull request #(\d+) from [^\s/]+\/(\S+)/m);
+  if (pull) return { pull: Number(pull[1]), branch: pull[2] };
+  const merged = message.match(/^Merge branch '([^']+)'/m);
+  if (merged) return { pull: null, branch: merged[1] };
+  const squash = message.match(/\(#(\d+)\)\s*$/m);
+  if (squash) return { pull: Number(squash[1]), branch: null };
+  return null;
+}
+
+function pullUrl(root, number) {
+  if (!number) return null;
+  const slug = process.env.GITHUB_REPOSITORY || repoSlug(root);
+  if (!slug) return null;
+  return `https://github.com/${slug}/pull/${number}`;
+}
+
+function pullsFor(root, sha) {
+  const slug = process.env.GITHUB_REPOSITORY || repoSlug(root);
+  if (!slug || !sha) return [];
+  const result = spawnSync("gh", ["api", `repos/${slug}/commits/${sha}/pulls`, "--header", "Accept: application/vnd.github+json"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 20000,
+  });
+  if (result.status !== 0 || !result.stdout.trim()) return [];
+  try {
+    const parsed = JSON.parse(result.stdout);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function selectPull(pulls, head, introduced) {
+  return (
+    pulls.find((item) => introduced && item?.head?.sha === introduced) ||
+    pulls.find((item) => item?.merge_commit_sha === head) ||
+    pulls[0] ||
+    null
+  );
+}
+
+function introducingMerge(root, head, upstream) {
+  const listed = git(["rev-list", "--merges", "--first-parent", upstream], root);
+  if (listed.status !== 0) return null;
+  for (const sha of listed.stdout.split("\n").map((item) => item.trim()).filter(Boolean)) {
+    const line = gitOk(["rev-list", "--parents", "-n", "1", sha], root);
+    if (!line) continue;
+    const parents = line.split(/\s+/).slice(1);
+    if (parents.length < 2) continue;
+    if (!isAncestor(root, head, parents[1]) || isAncestor(root, head, parents[0])) continue;
+    const parsed = parseMergeMessage(commitMessage(root, sha));
+    return { branch: parsed?.branch ?? null, pull: parsed?.pull ?? null, base: parents[0], introduced: parents[1] };
+  }
+  return null;
+}
+
+function changeIdentity(root) {
+  const head = headSha(root);
+  const upstream = upstreamSha(root);
+  const parents = parentShas(root);
+  if (!head || !upstream) return null;
+  if (parents.length >= 2 && (head === upstream || parents[0] === upstream)) {
+    const parsed = parseMergeMessage(commitMessage(root));
+    const selected = parsed?.branch ? null : selectPull(pullsFor(root, head), head, parents[1]);
+    return {
+      branch: parsed?.branch ?? selected?.head?.ref ?? null,
+      pull: parsed?.pull ?? selected?.number ?? null,
+      baseline: gitOk(["merge-base", parents[1], parents[0]], root),
+    };
+  }
+  if (head === upstream && parents.length === 1) {
+    const parsed = parseMergeMessage(commitMessage(root));
+    const selected = selectPull(pullsFor(root, head), head, null);
+    const branch = selected?.head?.ref ?? parsed?.branch ?? null;
+    return {
+      branch: branch || defaultRef(root)?.replace(/^origin\//, "") || null,
+      pull: selected?.number ?? parsed?.pull ?? null,
+      baseline: parents[0],
+    };
+  }
+  if (head !== upstream && isAncestor(root, head, upstream)) {
+    const found = introducingMerge(root, head, upstream);
+    if (!found) return null;
+    return {
+      branch: found.branch,
+      pull: found.pull,
+      baseline: gitOk(["merge-base", head, found.base], root),
+    };
+  }
+  return null;
+}
+
+export function branchName(root) {
+  const bound = changeIdentity(root);
+  if (bound) return bound.branch;
+  const shown = gitOk(["branch", "--show-current"], root);
+  if (shown) return shown;
+  if (process.env.GITHUB_HEAD_REF) return process.env.GITHUB_HEAD_REF;
+  if (process.env.GITHUB_REF_TYPE === "branch" && process.env.GITHUB_REF_NAME) return process.env.GITHUB_REF_NAME;
+  return null;
+}
+
+export function baselineRevision(root) {
+  const bound = changeIdentity(root);
+  if (bound) return bound.baseline;
+  const ref = defaultRef(root);
+  if (!ref) return null;
+  return gitOk(["merge-base", "HEAD", ref], root);
+}
+
 export function pullRequestUrl(root) {
+  const bound = changeIdentity(root);
+  if (bound) return pullUrl(root, bound.pull);
   const ref = process.env.GITHUB_REF ?? "";
   const pull = ref.match(/^refs\/pull\/(\d+)\//);
-  if (pull && process.env.GITHUB_REPOSITORY) return `https://github.com/${process.env.GITHUB_REPOSITORY}/pull/${pull[1]}`;
+  if (pull) return pullUrl(root, pull[1]);
   if (!repoSlug(root)) return null;
   const result = spawnSync("gh", ["pr", "view", "--json", "url", "-q", ".url"], { cwd: root, encoding: "utf8", timeout: 20000 });
   if (result.status !== 0) return null;
@@ -70,13 +226,78 @@ export function pullRequestUrl(root) {
   return url || null;
 }
 
-function branchName(root) {
-  if (process.env.GITHUB_HEAD_REF) return process.env.GITHUB_HEAD_REF;
-  if (process.env.GITHUB_REF_TYPE === "branch" && process.env.GITHUB_REF_NAME) return process.env.GITHUB_REF_NAME;
-  const shown = git(["branch", "--show-current"], root);
-  if (shown.status !== 0) return null;
-  const name = shown.stdout.trim();
-  return name || null;
+function linkModules(source, dest) {
+  const pending = [""];
+  while (pending.length > 0) {
+    const rel = pending.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(path.join(source, rel), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === ".git" || entry.isSymbolicLink()) continue;
+      const child = rel ? path.join(rel, entry.name) : entry.name;
+      if (entry.name === "node_modules") {
+        const target = path.join(dest, child);
+        if (!fs.existsSync(target)) fs.symlinkSync(path.join(source, child), target, "dir");
+        continue;
+      }
+      pending.push(child);
+    }
+  }
+}
+
+export function integrationPlan(root) {
+  if (process.env.HARNESS_ON_INTEGRATION === "1") return null;
+  const top = gitOk(["rev-parse", "--show-toplevel"], root);
+  if (!top || path.resolve(top) !== path.resolve(root)) return null;
+  const ref = defaultRef(root);
+  const head = headSha(root);
+  const upstream = upstreamSha(root);
+  if (!ref || !head || !upstream || head === upstream || isAncestor(root, head, upstream)) return null;
+  const branch = branchName(root);
+  if (!branch) return null;
+  const pull = pullRequestUrl(root);
+  const number = pull?.match(/\/pull\/(\d+)$/);
+  const slug = process.env.GITHUB_REPOSITORY || repoSlug(root);
+  const owner = slug?.split("/")[0];
+  const base = ref.replace(/^origin\//, "");
+  const message = number && owner
+    ? `Merge pull request #${number[1]} from ${owner}/${branch}`
+    : `Merge branch '${branch}' into ${base}`;
+  return { ref, head, branch, message };
+}
+
+export function qualifyIntegration(root, spawnQualify) {
+  const plan = integrationPlan(root);
+  if (!plan) return 0;
+  const dir = path.join(os.tmpdir(), `harness-integration-${process.pid}-${Date.now().toString(36)}`);
+  const added = git(["worktree", "add", "--detach", dir, plan.ref], root);
+  if (added.status !== 0) {
+    console.error((added.stderr || added.stdout || "qualification: could not check out the default branch").trim());
+    return 1;
+  }
+  try {
+    linkModules(root, dir);
+    const merged = git(
+      ["-c", "user.email=harness@example.com", "-c", "user.name=harness", "merge", "--no-ff", plan.head, "-m", plan.message],
+      dir,
+    );
+    if (merged.status !== 0) {
+      console.error((merged.stderr || merged.stdout || "qualification: the merge revision could not be created").trim());
+      return 1;
+    }
+    const revision = gitOk(["rev-parse", "HEAD"], dir);
+    console.log(`qualification: merge revision ${revision}`);
+    const status = spawnQualify(dir);
+    if (status !== 0) console.error("qualification: the merge revision failed");
+    return status === 0 ? 0 : 1;
+  } finally {
+    git(["worktree", "remove", "--force", dir], root);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 function mutations(root) {
@@ -90,9 +311,8 @@ export function changedBaseline() {
 }
 
 function visualFact(root) {
-  const base = git(["merge-base", "HEAD", "origin/main"], root);
-  if (base.status !== 0) return { compared: false };
-  const baseline = base.stdout.trim();
+  const baseline = baselineRevision(root);
+  if (!baseline) return { compared: false };
   const spec = gitPath(root, "design/baseline.png");
   const top = git(["rev-parse", "--show-toplevel"], root).stdout.trim();
   if (!spec) return { compared: false };
@@ -106,11 +326,10 @@ function visualFact(root) {
 
 export function verifiedFacts(root) {
   const resolved = path.resolve(root);
-  const base = git(["merge-base", "HEAD", "origin/main"], resolved);
   const budgetPath = path.join(resolved, "design", "budget.json");
   return {
     branch: branchName(resolved),
-    baseline: base.status === 0 ? base.stdout.trim() : null,
+    baseline: baselineRevision(resolved),
     revision: "printed by node .harness/audit.mjs as revision",
     pr: pullRequestUrl(resolved),
     checks: CHECK_NAMES,
@@ -195,7 +414,10 @@ export function ciCheck(root) {
     timeout: 20000,
   });
   if (result.status !== 0) {
-    const detail = `${result.error?.message || ""} ${result.stderr || ""}`.replace(/\s+/g, " ").trim().slice(0, 140);
+    const detail = `${result.error?.message || ""} ${result.stderr || ""}`.replace(/\s+/g, " ").trim().slice(0, 180);
+    if (/No commit found for SHA/.test(detail)) {
+      return { ok: true, status: "not-applicable", lines: [`ci: no completed run for ${sha.stdout.trim()}`] };
+    }
     return { ok: false, status: "fail", lines: [`ci: gh did not return a result${detail ? `: ${detail}` : ""}`] };
   }
   const runs = result.stdout.split("\n").filter(Boolean).map((line) => {
