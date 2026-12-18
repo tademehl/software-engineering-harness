@@ -226,27 +226,29 @@ export function pullRequestUrl(root) {
   return url || null;
 }
 
-function linkModules(source, dest) {
-  const pending = [""];
-  while (pending.length > 0) {
-    const rel = pending.pop();
+function installDependencies(root) {
+  const locks = [];
+  const walk = (dir) => {
     let entries;
     try {
-      entries = fs.readdirSync(path.join(source, rel), { withFileTypes: true });
+      entries = fs.readdirSync(dir, { withFileTypes: true });
     } catch {
-      continue;
+      return;
     }
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name === ".git" || entry.isSymbolicLink()) continue;
-      const child = rel ? path.join(rel, entry.name) : entry.name;
-      if (entry.name === "node_modules") {
-        const target = path.join(dest, child);
-        if (!fs.existsSync(target)) fs.symlinkSync(path.join(source, child), target, "dir");
-        continue;
-      }
-      pending.push(child);
+      if (entry.name === "node_modules" || entry.name === ".git" || entry.isSymbolicLink()) continue;
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (entry.name === "package-lock.json") locks.push(dir);
     }
+  };
+  walk(root);
+  const ordered = [...new Set(locks)].sort((a, b) => a.length - b.length);
+  for (const dir of ordered) {
+    const installed = spawnSync("npm", ["ci"], { cwd: dir, encoding: "utf8", timeout: 600000 });
+    if (installed.status !== 0) return installed;
   }
+  return { status: 0, stdout: "", stderr: "" };
 }
 
 export function integrationPlan(root) {
@@ -280,13 +282,17 @@ export function qualifyIntegration(root, spawnQualify) {
     return 1;
   }
   try {
-    linkModules(root, dir);
     const merged = git(
       ["-c", "user.email=harness@example.com", "-c", "user.name=harness", "merge", "--no-ff", plan.head, "-m", plan.message],
       dir,
     );
     if (merged.status !== 0) {
       console.error((merged.stderr || merged.stdout || "qualification: the merge revision could not be created").trim());
+      return 1;
+    }
+    const installed = installDependencies(dir);
+    if (installed.status !== 0) {
+      console.error((installed.stderr || installed.stdout || "qualification: dependencies were not installed").trim());
       return 1;
     }
     const revision = gitOk(["rev-parse", "HEAD"], dir);
