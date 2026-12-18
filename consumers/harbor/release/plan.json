@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "id": "open-harbor",
+      "apply": "release/open-harbor.mjs",
+      "verify": "release/verify-harbor.mjs",
+      "rollback": "release/close-harbor.mjs"
+    }
+  ]
+}

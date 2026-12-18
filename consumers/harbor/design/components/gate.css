@@ -1,0 +1,16 @@
+@import "../tokens.css";
+
+body {
+  margin: 1.5rem;
+  color: var(--harbor-ink);
+  background: var(--harbor-paper);
+  font-family: var(--harbor-font);
+}
+
+button,
+.gate {
+  color: var(--harbor-ink);
+  background: var(--harbor-paper);
+  font-family: var(--harbor-font);
+  font-size: 1rem;
+}

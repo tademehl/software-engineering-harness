@@ -1,0 +1,8 @@
+title = "harness"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "generated and dependency directories; tracked files in them are scanned separately"
+paths = ['''(^|/)\.next(/|$)''']

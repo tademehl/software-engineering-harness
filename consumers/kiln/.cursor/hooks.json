@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "hooks": {
+    "stop": [
+      {
+        "command": "node .harness/hook.mjs",
+        "timeout": 300,
+        "loop_limit": 3
+      }
+    ],
+    "beforeReadFile": [
+      {
+        "command": "node .harness/hook.mjs read",
+        "timeout": 10
+      }
+    ],
+    "preToolUse": [
+      {
+        "command": "node .harness/hook.mjs gate",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "node .harness/hook.mjs shell",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ]
+  }
+}

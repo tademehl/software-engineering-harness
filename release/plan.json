@@ -1,0 +1,10 @@
+{
+  "steps": [
+    {
+      "id": "stage-harness",
+      "apply": "release/stage.mjs",
+      "verify": "release/verify.mjs",
+      "rollback": "release/unstage.mjs"
+    }
+  ]
+}

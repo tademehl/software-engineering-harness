@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "adopt": "node harness/adopt.mjs",
+    "remove": "node harness/remove.mjs",
+    "qualify": "node harness/qualify.mjs"
+  }
+}
