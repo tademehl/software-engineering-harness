@@ -33,6 +33,7 @@ function withFakeGh(script, fn) {
   const saved = {
     PATH: process.env.PATH,
     GITHUB_ACTIONS: process.env.GITHUB_ACTIONS,
+    GITHUB_JOB: process.env.GITHUB_JOB,
     GITHUB_RUN_ID: process.env.GITHUB_RUN_ID,
     HARNESS_CI_WAIT_MS: process.env.HARNESS_CI_WAIT_MS,
     HARNESS_CI_POLL_MS: process.env.HARNESS_CI_POLL_MS,
@@ -148,6 +149,101 @@ process.stdout.write(JSON.stringify({
         process.env.HARNESS_CI_WAIT_MS = "0";
         const current = await ciCheck(dir);
         if (!current.ok || current.status !== "pass") throw new Error(JSON.stringify(current));
+      },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("two in-progress qualification checks on one SHA do not wait on each other", async () => {
+  const dir = repoWithRemote();
+  try {
+    await withFakeGh(
+      `#!/usr/bin/env node
+process.stdout.write(JSON.stringify({
+  total_count: 2,
+  check_runs: [
+    { name: "check", status: "in_progress", conclusion: null, details_url: "https://github.com/tademehl/software-engineering-harness/actions/runs/99/job/1" },
+    { name: "check", status: "in_progress", conclusion: null, details_url: "https://github.com/tademehl/software-engineering-harness/actions/runs/100/job/2" }
+  ]
+}));
+`,
+      async () => {
+        process.env.GITHUB_ACTIONS = "true";
+        process.env.GITHUB_JOB = "check";
+        process.env.GITHUB_RUN_ID = "99";
+        process.env.HARNESS_CI_WAIT_MS = "250";
+        process.env.HARNESS_CI_POLL_MS = "50";
+        const started = Date.now();
+        const paired = await ciCheck(dir);
+        if (!paired.ok || paired.status !== "pass") {
+          throw new Error(`qualification waited on the other check job\n${JSON.stringify(paired)}`);
+        }
+        if (Date.now() - started > 200) {
+          throw new Error(`qualification waited ${Date.now() - started}ms on the other check job`);
+        }
+      },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a qualification check still waits for a sibling that is not qualification", async () => {
+  const dir = repoWithRemote();
+  try {
+    await withFakeGh(
+      `#!/usr/bin/env node
+process.stdout.write(JSON.stringify({
+  total_count: 3,
+  check_runs: [
+    { name: "check", status: "in_progress", conclusion: null, details_url: "https://github.com/tademehl/software-engineering-harness/actions/runs/99/job/1" },
+    { name: "check", status: "in_progress", conclusion: null, details_url: "https://github.com/tademehl/software-engineering-harness/actions/runs/100/job/2" },
+    { name: "Playwright smoke + visual", status: "in_progress", conclusion: null, details_url: "https://example.test/playwright" }
+  ]
+}));
+`,
+      async () => {
+        process.env.GITHUB_ACTIONS = "true";
+        process.env.GITHUB_JOB = "check";
+        process.env.GITHUB_RUN_ID = "99";
+        process.env.HARNESS_CI_WAIT_MS = "250";
+        process.env.HARNESS_CI_POLL_MS = "50";
+        const pending = await ciCheck(dir);
+        if (pending.ok || pending.status !== "fail" || !pending.lines.some((line) => line.includes("Playwright smoke + visual"))) {
+          throw new Error(`qualification ignored a non-qualification sibling\n${JSON.stringify(pending)}`);
+        }
+      },
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a qualification check still fails when a non-qualification sibling fails", async () => {
+  const dir = repoWithRemote();
+  try {
+    await withFakeGh(
+      `#!/usr/bin/env node
+process.stdout.write(JSON.stringify({
+  total_count: 3,
+  check_runs: [
+    { name: "check", status: "in_progress", conclusion: null, details_url: "https://github.com/tademehl/software-engineering-harness/actions/runs/99/job/1" },
+    { name: "check", status: "in_progress", conclusion: null, details_url: "https://github.com/tademehl/software-engineering-harness/actions/runs/100/job/2" },
+    { name: "Playwright smoke + visual", status: "completed", conclusion: "failure", details_url: "https://example.test/playwright" }
+  ]
+}));
+`,
+      async () => {
+        process.env.GITHUB_ACTIONS = "true";
+        process.env.GITHUB_JOB = "check";
+        process.env.GITHUB_RUN_ID = "99";
+        process.env.HARNESS_CI_WAIT_MS = "0";
+        const failed = await ciCheck(dir);
+        if (failed.ok || failed.status !== "fail" || !failed.lines.some((line) => line.includes("Playwright smoke + visual failure"))) {
+          throw new Error(`failed sibling was accepted\n${JSON.stringify(failed)}`);
+        }
       },
     );
   } finally {

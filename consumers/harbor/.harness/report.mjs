@@ -489,6 +489,17 @@ function isCurrentActionsRun(run) {
   return hay.includes(`/actions/runs/${id}`) || hay.includes(`/runs/${id}`);
 }
 
+function qualificationJobName() {
+  return process.env.GITHUB_JOB || "check";
+}
+
+function isQualificationPeer(run) {
+  if (isCurrentActionsRun(run)) return true;
+  if (process.env.GITHUB_ACTIONS !== "true") return false;
+  if (run?.name !== qualificationJobName()) return false;
+  return run.status !== "completed";
+}
+
 function incompleteRuns(runs) {
   return runs.filter((run) => INCOMPLETE_CHECK_STATUSES.has(run.status) || run.status !== "completed");
 }
@@ -516,7 +527,7 @@ export async function ciCheck(root) {
       }
       return { ok: false, status: "fail", lines: [`ci: gh did not return a result: ${listed.error}`] };
     }
-    const others = listed.runs.filter((run) => !isCurrentActionsRun(run));
+    const others = listed.runs.filter((run) => !isQualificationPeer(run));
     const failed = others.filter((run) => run.status === "completed" && run.conclusion !== "success");
     if (failed.length > 0) {
       return {
@@ -539,7 +550,7 @@ export async function ciCheck(root) {
     }
     const completed = others.filter((run) => run.status === "completed");
     if (completed.length === 0) {
-      const current = listed.runs.filter((run) => isCurrentActionsRun(run));
+      const current = listed.runs.filter((run) => isQualificationPeer(run));
       if (current.length > 0) {
         return { ok: true, status: "pass", lines: ["ci: current check is this qualification"] };
       }
