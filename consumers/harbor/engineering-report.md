@@ -7,7 +7,7 @@
   "branch": "cursor/harness-deep-audit-6e6e",
   "baseline": "defb1804daef9b991176917696fbcca8e86873e5",
   "revision": "printed by node .harness/audit.mjs as revision",
-  "pr": null,
+  "pr": "https://github.com/tademehl/software-engineering-harness/pull/6",
   "checks": [
     "design-slot",
     "dependency",
