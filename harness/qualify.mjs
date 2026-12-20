@@ -24,7 +24,9 @@ function qualifyTree(root) {
     if (result.status !== 0) failed = true;
   }
   if (fs.existsSync(path.join(root, "harness", "check.test.mjs"))) {
-    const tests = spawnSync(process.execPath, ["--test"], { cwd: root, stdio: "inherit", timeout: 3600000 });
+    const env = { ...process.env };
+    delete env.HARNESS_ON_INTEGRATION;
+    const tests = spawnSync(process.execPath, ["--test"], { cwd: root, stdio: "inherit", timeout: 3600000, env });
     if (tests.status !== 0) failed = true;
   }
   return failed;

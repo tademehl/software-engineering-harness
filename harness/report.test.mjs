@@ -108,7 +108,11 @@ test("a merged revision keeps the source branch, baseline, pull request, and vis
     if (developed.visual.previous !== null || developed.visual.changed !== false) throw new Error(JSON.stringify(developed.visual));
     const developedCheck = reportCheck(dir);
     if (!developedCheck.ok) throw new Error(developedCheck.lines.join("\n"));
+    const savedIntegration = process.env.HARNESS_ON_INTEGRATION;
+    delete process.env.HARNESS_ON_INTEGRATION;
     const unseen = await ciCheck(dir);
+    if (savedIntegration === undefined) delete process.env.HARNESS_ON_INTEGRATION;
+    else process.env.HARNESS_ON_INTEGRATION = savedIntegration;
     if (unseen.ok || unseen.status !== "fail" || !unseen.lines.some((line) => line.includes("no completed run"))) {
       throw new Error(unseen.lines.join("\n"));
     }

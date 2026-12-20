@@ -16,6 +16,7 @@ function git(args, cwd) {
 }
 
 function repoWithRemote() {
+  delete process.env.HARNESS_ON_INTEGRATION;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-ci-"));
   git(["init", "-b", "main"], dir);
   git(["remote", "add", "origin", "https://github.com/tademehl/software-engineering-harness.git"], dir);
@@ -40,6 +41,7 @@ function withFakeGh(script, fn) {
     HARNESS_ON_INTEGRATION: process.env.HARNESS_ON_INTEGRATION,
   };
   process.env.PATH = `${bin}${path.delimiter}${saved.PATH}`;
+  delete process.env.HARNESS_ON_INTEGRATION;
   return Promise.resolve()
     .then(fn)
     .finally(() => {
