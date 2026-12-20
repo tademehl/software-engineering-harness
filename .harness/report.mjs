@@ -504,26 +504,13 @@ function incompleteRuns(runs) {
   return runs.filter((run) => INCOMPLETE_CHECK_STATUSES.has(run.status) || run.status !== "completed");
 }
 
-export async function ciCheck(root) {
-  const resolved = path.resolve(root);
-  const slug = repoSlug(resolved);
-  if (!slug) return { ok: true, status: "not-applicable", lines: ["ci: no remote"] };
-  const sha = git(["rev-parse", "HEAD"], resolved);
-  if (sha.status !== 0) return { ok: false, status: "fail", lines: ["ci: no revision"] };
-  const revision = sha.stdout.trim();
-  if (process.env.HARNESS_ON_INTEGRATION === "1") {
-    return {
-      ok: true,
-      status: "not-applicable",
-      lines: [`ci: local merge revision is not a completed check for ${revision}`],
-    };
-  }
+async function evaluateChecks(root, slug, revision) {
   const deadline = Date.now() + ciWaitMs();
   for (;;) {
-    const listed = listCheckRuns(resolved, slug, revision);
+    const listed = listCheckRuns(root, slug, revision);
     if (listed.error) {
       if (/No commit found for SHA/.test(listed.error)) {
-        return { ok: false, status: "fail", lines: [`ci: no completed run for ${revision}`] };
+        return { missing: true, ok: false, status: "fail", lines: [`ci: no completed run for ${revision}`] };
       }
       return { ok: false, status: "fail", lines: [`ci: gh did not return a result: ${listed.error}`] };
     }
@@ -562,6 +549,38 @@ export async function ciCheck(root) {
       lines: completed.map((run) => `ci: ${run.name} ${run.conclusion}`),
     };
   }
+}
+
+export async function ciCheck(root) {
+  const resolved = path.resolve(root);
+  const slug = repoSlug(resolved);
+  if (!slug) return { ok: true, status: "not-applicable", lines: ["ci: no remote"] };
+  const sha = git(["rev-parse", "HEAD"], resolved);
+  if (sha.status !== 0) return { ok: false, status: "fail", lines: ["ci: no revision"] };
+  const revision = sha.stdout.trim();
+  const checked = await evaluateChecks(resolved, slug, revision);
+  if (!checked.missing) return checked;
+  const parents = parentShas(resolved);
+  if (parents.length < 2) return { ok: false, status: "fail", lines: checked.lines };
+  const source = await evaluateChecks(resolved, slug, parents[1]);
+  if (source.missing || !source.ok) {
+    return {
+      ok: false,
+      status: "fail",
+      lines: [
+        `ci: local merge revision is not a completed check for ${revision}`,
+        ...(source.lines ?? []),
+      ],
+    };
+  }
+  return {
+    ok: true,
+    status: "pass",
+    lines: [
+      `ci: local merge revision is not a completed check for ${revision}`,
+      ...source.lines.map((line) => line.replace(/^ci: /, `ci: source revision ${parents[1]} `)),
+    ],
+  };
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

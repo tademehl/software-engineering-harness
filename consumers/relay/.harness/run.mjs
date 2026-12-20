@@ -50,6 +50,11 @@ export async function runChecks(root, options = {}) {
     report[name] = { status, lines: result.lines ?? [] };
     if (result.metrics) report[name].metrics = result.metrics;
     if (result.boundaries) boundaries = result.boundaries;
+    if (name === "ci" && status === "not-applicable" && !(result.lines ?? []).includes("ci: no remote")) {
+      report[name] = { status: "fail", lines: [...(result.lines ?? []), "ci: not-applicable is not a qualification pass"] };
+      lines.push("ci: not-applicable is not a qualification pass");
+      continue;
+    }
     if (status !== "fail") continue;
     for (const line of result.lines ?? []) {
       lines.push(line.startsWith(`${name}:`) ? line : `${name}: ${line}`);

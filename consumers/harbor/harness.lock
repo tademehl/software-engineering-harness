@@ -10,7 +10,7 @@
     ".harness/interact.mjs": "f340d85eb9ad5e4ce39fd81c0bbffcd363ec67d9021d0a29ab0d2e12abb30016",
     ".harness/browser-check.mjs": "2ad886bc73bf8a47a108403c816439e0c33e4088a863a8e007db891cd8cf38bc",
     ".harness/surface.mjs": "b8db3a0bd139ae27373456156f2e07cd424328c52ae5507090916077afe361ef",
-    ".harness/run.mjs": "31ccd614568f762a5a5508c586b0b1af14d46e9c917d2a8da81e17a2e31a6818",
+    ".harness/run.mjs": "5730a681c7172b888958a6276e923c2b002cf8634c0ff065bfa511d78a041f1f",
     ".harness/architecture.mjs": "89d25269fcd321180ee8480dd931effd6e47ac78deede09a7e87599d2cae9685",
     ".harness/visual.mjs": "2fa4822db0b6746258eabbfee70fdbc34b8bcddd05e9f1d9eef833f1dab8cd06",
     ".harness/performance.mjs": "e1edf7ded79e70b39d7c74a699b4a6efa61f383c5520778960046289ff670ea4",
@@ -20,7 +20,7 @@
     ".harness/release.mjs": "fae4f97d78e71bf02b21ae452abf8c7aa7187fb5311df52e29b4aca9d985e013",
     ".harness/audit.mjs": "60bad2f4497cd07a17e301435ddfdb4f6f305c31343b2981d9fb95079e20e09a",
     ".harness/qualify.mjs": "a4b65bbb52857ea455af2f9c65d9663a4b794576917fa78c2e1c664309faea65",
-    ".harness/report.mjs": "da1155cbd7d8340dd63408152cd5f98dee58ed12665a47cc422619d59d00aa73",
+    ".harness/report.mjs": "1e9ef1170e614d17351f8214716733193d712c2c9c59fecbb744c34b34d52a21",
     ".harness/gitleaks.toml": "c8715959c5919d9167234bf94af5b16b84a94c89f680d1054e4e917d21bc9c51",
     ".harness/vendor/axe.min.js": "880970c081707360e64f34cea25ff91892f5bc95675b0776925b9709dd8a68bb",
     ".harness/vendor/axe.LICENSE": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e"

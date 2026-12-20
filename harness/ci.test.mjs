@@ -256,14 +256,59 @@ process.stdout.write(JSON.stringify({
 test("a local merge revision is not recorded as a completed check", async () => {
   const dir = repoWithRemote();
   try {
-    process.env.HARNESS_ON_INTEGRATION = "1";
-    const merged = await ciCheck(dir);
-    delete process.env.HARNESS_ON_INTEGRATION;
-    if (!merged.ok || merged.status !== "not-applicable") throw new Error(JSON.stringify(merged));
-    if (!merged.lines.some((line) => line.includes("not a completed check"))) throw new Error(merged.lines.join("\n"));
-    if (merged.status === "pass") throw new Error("merge revision CI was recorded as a pass");
+    git(["checkout", "-b", "evidence"], dir);
+    fs.writeFileSync(path.join(dir, "notes.txt"), "branch\n");
+    git(["add", "notes.txt"], dir);
+    git(["commit", "-m", "evidence"], dir);
+    const source = git(["rev-parse", "HEAD"], dir);
+    git(["checkout", "main"], dir);
+    git(["merge", "--no-ff", "evidence", "-m", "Merge branch 'evidence'"], dir);
+    const merge = git(["rev-parse", "HEAD"], dir);
+    await withFakeGh(
+      `#!/usr/bin/env node
+const url = process.argv.slice(2).join(" ");
+if (url.includes(${JSON.stringify(merge)})) {
+  process.stderr.write("No commit found for SHA");
+  process.exit(1);
+}
+process.stdout.write(JSON.stringify({
+  total_count: 1,
+  check_runs: [
+    { name: "check", status: "completed", conclusion: "success", details_url: "https://example.test/check" }
+  ]
+}));
+`,
+      async () => {
+        process.env.HARNESS_ON_INTEGRATION = "1";
+        const merged = await ciCheck(dir);
+        if (!merged.ok || merged.status !== "pass") throw new Error(JSON.stringify(merged));
+        if (!merged.lines.some((line) => line.includes(`not a completed check for ${merge}`))) {
+          throw new Error(merged.lines.join("\n"));
+        }
+        if (!merged.lines.some((line) => line.includes(`source revision ${source}`))) {
+          throw new Error(merged.lines.join("\n"));
+        }
+        if (merged.status === "not-applicable") throw new Error("merge revision CI was recorded as not-applicable");
+      },
+    );
   } finally {
     delete process.env.HARNESS_ON_INTEGRATION;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a not-applicable CI line is not a qualification pass", async () => {
+  const source = fs.readFileSync(new URL("./run.mjs", import.meta.url), "utf8");
+  if (!source.includes('status === "not-applicable"') || !source.includes("not-applicable is not a qualification pass")) {
+    throw new Error("runChecks still treats a not-applicable CI line as qualification ok");
+  }
+  const dir = repoWithRemote();
+  try {
+    const result = await runChecks(dir);
+    if (result.ok || result.checks.ci?.status !== "fail") {
+      throw new Error(JSON.stringify(result.checks.ci));
+    }
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
