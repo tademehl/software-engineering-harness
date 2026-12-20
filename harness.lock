@@ -19,8 +19,8 @@
     ".harness/typescript.mjs": "bd70069b308071c3bc3084dc31c0f7ad24b7fe53e31f3ca2e3852f110b0f8c53",
     ".harness/release.mjs": "fae4f97d78e71bf02b21ae452abf8c7aa7187fb5311df52e29b4aca9d985e013",
     ".harness/audit.mjs": "60bad2f4497cd07a17e301435ddfdb4f6f305c31343b2981d9fb95079e20e09a",
-    ".harness/qualify.mjs": "a4b65bbb52857ea455af2f9c65d9663a4b794576917fa78c2e1c664309faea65",
-    ".harness/report.mjs": "1e9ef1170e614d17351f8214716733193d712c2c9c59fecbb744c34b34d52a21",
+    ".harness/qualify.mjs": "6f7cfbfd2c933c7edc6eb49ca67bad02eb4597484d80acc8b84222a29316b0dc",
+    ".harness/report.mjs": "f27ad3b6583a0c0971bcb4aaba9ea0305c96b09de96a111564fa0d1d9f3c231a",
     ".harness/gitleaks.toml": "c8715959c5919d9167234bf94af5b16b84a94c89f680d1054e4e917d21bc9c51",
     ".harness/vendor/axe.min.js": "880970c081707360e64f34cea25ff91892f5bc95675b0776925b9709dd8a68bb",
     ".harness/vendor/axe.LICENSE": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e"

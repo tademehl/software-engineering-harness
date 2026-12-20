@@ -559,28 +559,8 @@ export async function ciCheck(root) {
   if (sha.status !== 0) return { ok: false, status: "fail", lines: ["ci: no revision"] };
   const revision = sha.stdout.trim();
   const checked = await evaluateChecks(resolved, slug, revision);
-  if (!checked.missing) return checked;
-  const parents = parentShas(resolved);
-  if (parents.length < 2) return { ok: false, status: "fail", lines: checked.lines };
-  const source = await evaluateChecks(resolved, slug, parents[1]);
-  if (source.missing || !source.ok) {
-    return {
-      ok: false,
-      status: "fail",
-      lines: [
-        `ci: local merge revision is not a completed check for ${revision}`,
-        ...(source.lines ?? []),
-      ],
-    };
-  }
-  return {
-    ok: true,
-    status: "pass",
-    lines: [
-      `ci: local merge revision is not a completed check for ${revision}`,
-      ...source.lines.map((line) => line.replace(/^ci: /, `ci: source revision ${parents[1]} `)),
-    ],
-  };
+  if (checked.missing) return { ok: false, status: "fail", lines: checked.lines };
+  return checked;
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

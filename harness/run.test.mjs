@@ -27,11 +27,11 @@ function missingGithubRun(stderr) {
 test("one command passes both consumers", () => {
   for (const name of ["field-notes", "kiln"]) {
     const result = run([".harness/run.mjs"], path.join(repo, "consumers", name));
-    if (result.status === 0) continue;
     if (missingGithubRun(result.stderr)) {
       if (result.status === 0) throw new Error(`${name} treated a missing GitHub run as a pass`);
       continue;
     }
+    if (result.status === 0) continue;
     throw new Error(`${name} failed\n${result.stderr}`);
   }
 });

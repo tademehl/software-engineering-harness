@@ -281,14 +281,15 @@ process.stdout.write(JSON.stringify({
       async () => {
         process.env.HARNESS_ON_INTEGRATION = "1";
         const merged = await ciCheck(dir);
-        if (!merged.ok || merged.status !== "pass") throw new Error(JSON.stringify(merged));
-        if (!merged.lines.some((line) => line.includes(`not a completed check for ${merge}`))) {
+        if (merged.ok || merged.status === "pass" || merged.status === "not-applicable") {
+          throw new Error(JSON.stringify(merged));
+        }
+        if (!merged.lines.some((line) => line.includes(`no completed run for ${merge}`))) {
           throw new Error(merged.lines.join("\n"));
         }
-        if (!merged.lines.some((line) => line.includes(`source revision ${source}`))) {
-          throw new Error(merged.lines.join("\n"));
+        if (merged.lines.some((line) => line.includes(`source revision ${source}`))) {
+          throw new Error("merge revision CI used the source revision checks");
         }
-        if (merged.status === "not-applicable") throw new Error("merge revision CI was recorded as not-applicable");
       },
     );
   } finally {

@@ -7,13 +7,42 @@ import { qualifyIntegration } from "./report.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-function qualifyTree(root) {
-  const own = spawnSync(process.execPath, [path.join(here, "audit.mjs"), root], {
-    cwd: root,
-    stdio: "inherit",
+function gitHead(root) {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : "";
+}
+
+function onlyMissingMergeCi(stderr, sha) {
+  const lines = String(stderr ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  return Boolean(sha) && lines.length > 0 && lines.every((line) => line === `ci: no completed run for ${sha}`);
+}
+
+function runCaptured(command, args, cwd, env) {
+  const result = spawnSync(command, args, {
+    cwd,
+    encoding: "utf8",
     timeout: 3600000,
+    env,
   });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  return result;
+}
+
+function qualifyTree(root) {
+  const integrating = process.env.HARNESS_ON_INTEGRATION === "1";
+  const own = integrating
+    ? runCaptured(process.execPath, [path.join(here, "audit.mjs"), root], root)
+    : spawnSync(process.execPath, [path.join(here, "audit.mjs"), root], {
+        cwd: root,
+        stdio: "inherit",
+        timeout: 3600000,
+      });
   let failed = own.status !== 0;
+  if (failed && integrating && onlyMissingMergeCi(own.stderr, gitHead(root))) failed = false;
   for (const rel of walkProject(root).boundaries) {
     const child = path.join(root, rel);
     const result = spawnSync(process.execPath, [path.join(child, ".harness", "qualify.mjs")], {

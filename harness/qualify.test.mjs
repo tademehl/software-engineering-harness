@@ -12,6 +12,13 @@ test("integration qualification does not hide a missing check from the suite", {
   if (!source.includes("delete env.HARNESS_ON_INTEGRATION")) {
     throw new Error("qualify still passes HARNESS_ON_INTEGRATION into node --test");
   }
+  if (!source.includes("onlyMissingMergeCi")) {
+    throw new Error("integration qualification does not isolate a missing merge CI run");
+  }
+  const report = fs.readFileSync(path.join(repo, "harness", "report.mjs"), "utf8");
+  if (report.includes("source revision")) {
+    throw new Error("ciCheck still qualifies a merge from the source revision");
+  }
   const env = { ...process.env, HARNESS_ON_INTEGRATION: "1" };
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync(node, ["--test", "harness/ci.test.mjs"], {
