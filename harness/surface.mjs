@@ -18,12 +18,55 @@ function freePort() {
   });
 }
 
-function runNode(root, args) {
+const ENV_FILES = [".env", ".env.production", ".env.local", ".env.production.local"];
+
+export function parseEnvFile(text) {
+  const values = {};
+  for (const line of String(text).split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    let value = trimmed.slice(eq + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    values[key] = value;
+  }
+  return values;
+}
+
+export function repositoryEnv(root) {
+  const resolved = path.resolve(root);
+  const values = {};
+  for (const name of ENV_FILES) {
+    const file = path.join(resolved, name);
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
+    Object.assign(values, parseEnvFile(fs.readFileSync(file, "utf8")));
+  }
+  return values;
+}
+
+export function surfaceEnv(root) {
+  return { ...repositoryEnv(root), ...process.env, NEXT_TELEMETRY_DISABLED: "1" };
+}
+
+function copyRepositoryEnv(source, dest) {
+  for (const name of ENV_FILES) {
+    const from = path.join(source, name);
+    if (!fs.existsSync(from) || !fs.statSync(from).isFile()) continue;
+    fs.copyFileSync(from, path.join(dest, name));
+  }
+}
+
+function runNode(root, args, envRoot) {
   const result = spawnSync(process.execPath, args, {
     cwd: root,
     encoding: "utf8",
     timeout: 180000,
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+    env: surfaceEnv(envRoot ?? root),
   });
   if (result.status !== 0) {
     const detail = `${result.stderr ?? ""}\n${result.stdout ?? ""}`.trim().split(/\r?\n/).slice(-30).join("\n");
@@ -48,7 +91,7 @@ export function detectSurface(root) {
 
 export function isolateProject(root) {
   const resolved = path.resolve(root);
-  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "harness-surface-"));
+  const dest = fs.mkdtempSync(path.join(os.tmpdir(), "harness-build-"));
   fs.cpSync(resolved, dest, {
     recursive: true,
     filter: (src) => {
@@ -63,6 +106,7 @@ export function isolateProject(root) {
     const linked = spawnSync("cp", ["-al", modules, path.join(dest, "node_modules")], { encoding: "utf8" });
     if (linked.status !== 0) fs.cpSync(modules, path.join(dest, "node_modules"), { recursive: true });
   }
+  copyRepositoryEnv(resolved, dest);
   return dest;
 }
 
@@ -114,7 +158,7 @@ async function prepare(root) {
       throw new Error("vite is not installed");
     }
     try {
-      runNode(dest, [bin, "build"]);
+      runNode(dest, [bin, "build"], root);
     } catch (error) {
       discard();
       throw error;
@@ -134,7 +178,7 @@ async function prepare(root) {
     throw new Error("next is not installed");
   }
   try {
-    runNode(dest, [bin, "build"]);
+    runNode(dest, [bin, "build"], root);
   } catch (error) {
     discard();
     throw error;
@@ -143,7 +187,7 @@ async function prepare(root) {
   const child = spawn(process.execPath, [bin, "start", "-H", "127.0.0.1", "-p", String(port)], {
     cwd: dest,
     stdio: "ignore",
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },
+    env: surfaceEnv(root),
   });
   child.unref();
   const url = `http://127.0.0.1:${port}/`;

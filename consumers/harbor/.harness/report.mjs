@@ -71,10 +71,29 @@ function headSha(root) {
   return gitOk(["rev-parse", "HEAD"], root);
 }
 
+function commitObjectParents(root, rev = "HEAD") {
+  const raw = git(["cat-file", "-p", rev], root);
+  if (raw.status !== 0) return [];
+  return raw.stdout
+    .split("\n")
+    .filter((line) => line.startsWith("parent "))
+    .map((line) => line.slice(7).trim())
+    .filter(Boolean);
+}
+
+function ensureCommit(root, sha) {
+  if (!sha) return false;
+  if (git(["cat-file", "-e", `${sha}^{commit}`], root).status === 0) return true;
+  git(["fetch", "--no-tags", "origin", sha], root);
+  return git(["cat-file", "-e", `${sha}^{commit}`], root).status === 0;
+}
+
 function parentShas(root) {
   const line = gitOk(["rev-list", "--parents", "-n", "1", "HEAD"], root);
-  if (!line) return [];
-  return line.split(/\s+/).slice(1);
+  let parents = line ? line.split(/\s+/).slice(1) : [];
+  if (parents.length === 0) parents = commitObjectParents(root);
+  for (const sha of parents) ensureCommit(root, sha);
+  return parents;
 }
 
 function defaultRef(root) {
@@ -408,34 +427,130 @@ export function reportCheck(root) {
   return { ok: lines.length === 0, status: lines.length === 0 ? "pass" : "fail", lines };
 }
 
-export function ciCheck(root) {
+const INCOMPLETE_CHECK_STATUSES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
+
+function ciWaitMs() {
+  const raw = process.env.HARNESS_CI_WAIT_MS;
+  if (raw !== undefined && raw !== "") {
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : 0;
+  }
+  return 45 * 60 * 1000;
+}
+
+function ciPollMs() {
+  const raw = process.env.HARNESS_CI_POLL_MS;
+  if (raw !== undefined && raw !== "") {
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 50 ? value : 50;
+  }
+  return 5000;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function ghApi(root, urlPath) {
+  return spawnSync("gh", ["api", urlPath], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 20000,
+  });
+}
+
+function listCheckRuns(root, slug, sha) {
+  const runs = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const result = ghApi(root, `repos/${slug}/commits/${sha}/check-runs?per_page=100&page=${page}`);
+    if (result.status !== 0) {
+      const detail = `${result.error?.message || ""} ${result.stderr || ""}`.replace(/\s+/g, " ").trim().slice(0, 180);
+      return { error: detail || "gh did not return a result" };
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(result.stdout);
+    } catch {
+      return { error: "gh did not return a result" };
+    }
+    const batch = Array.isArray(parsed?.check_runs) ? parsed.check_runs : null;
+    if (!batch) return { error: "gh did not return a result" };
+    runs.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return { runs };
+}
+
+function isCurrentActionsRun(run) {
+  if (process.env.GITHUB_ACTIONS !== "true") return false;
+  const id = process.env.GITHUB_RUN_ID;
+  if (!id) return false;
+  const hay = `${run?.details_url ?? ""} ${run?.html_url ?? ""}`;
+  return hay.includes(`/actions/runs/${id}`) || hay.includes(`/runs/${id}`);
+}
+
+function incompleteRuns(runs) {
+  return runs.filter((run) => INCOMPLETE_CHECK_STATUSES.has(run.status) || run.status !== "completed");
+}
+
+export async function ciCheck(root) {
   const resolved = path.resolve(root);
   const slug = repoSlug(resolved);
   if (!slug) return { ok: true, status: "not-applicable", lines: ["ci: no remote"] };
   const sha = git(["rev-parse", "HEAD"], resolved);
   if (sha.status !== 0) return { ok: false, status: "fail", lines: ["ci: no revision"] };
-  const result = spawnSync("gh", ["api", `repos/${slug}/commits/${sha.stdout.trim()}/check-runs`, "--jq", ".check_runs[] | [.name, .status, .conclusion] | @tsv"], {
-    cwd: resolved,
-    encoding: "utf8",
-    timeout: 20000,
-  });
-  if (result.status !== 0) {
-    const detail = `${result.error?.message || ""} ${result.stderr || ""}`.replace(/\s+/g, " ").trim().slice(0, 180);
-    if (/No commit found for SHA/.test(detail)) {
-      return { ok: true, status: "not-applicable", lines: [`ci: no completed run for ${sha.stdout.trim()}`] };
-    }
-    return { ok: false, status: "fail", lines: [`ci: gh did not return a result${detail ? `: ${detail}` : ""}`] };
+  const revision = sha.stdout.trim();
+  if (process.env.HARNESS_ON_INTEGRATION === "1") {
+    return {
+      ok: true,
+      status: "not-applicable",
+      lines: [`ci: local merge revision is not a completed check for ${revision}`],
+    };
   }
-  const runs = result.stdout.split("\n").filter(Boolean).map((line) => {
-    const [name, status, conclusion] = line.split("\t");
-    return { name, status, conclusion };
-  });
-  const completed = runs.filter((run) => run.status === "completed");
-  if (completed.length === 0) return { ok: true, status: "not-applicable", lines: [`ci: no completed run for ${sha.stdout.trim()}`] };
-  const lines = completed.map((run) => `ci: ${run.name} ${run.conclusion}`);
-  const failed = completed.filter((run) => run.conclusion !== "success");
-  if (failed.length > 0) return { ok: false, status: "fail", lines };
-  return { ok: true, status: "pass", lines };
+  const deadline = Date.now() + ciWaitMs();
+  for (;;) {
+    const listed = listCheckRuns(resolved, slug, revision);
+    if (listed.error) {
+      if (/No commit found for SHA/.test(listed.error)) {
+        return { ok: false, status: "fail", lines: [`ci: no completed run for ${revision}`] };
+      }
+      return { ok: false, status: "fail", lines: [`ci: gh did not return a result: ${listed.error}`] };
+    }
+    const others = listed.runs.filter((run) => !isCurrentActionsRun(run));
+    const failed = others.filter((run) => run.status === "completed" && run.conclusion !== "success");
+    if (failed.length > 0) {
+      return {
+        ok: false,
+        status: "fail",
+        lines: others.filter((run) => run.status === "completed").map((run) => `ci: ${run.name} ${run.conclusion}`),
+      };
+    }
+    const pending = incompleteRuns(others);
+    if (pending.length > 0) {
+      if (Date.now() >= deadline) {
+        return {
+          ok: false,
+          status: "fail",
+          lines: pending.map((run) => `ci: ${run.name} ${run.status}`),
+        };
+      }
+      await sleep(ciPollMs());
+      continue;
+    }
+    const completed = others.filter((run) => run.status === "completed");
+    if (completed.length === 0) {
+      const current = listed.runs.filter((run) => isCurrentActionsRun(run));
+      if (current.length > 0) {
+        return { ok: true, status: "pass", lines: ["ci: current check is this qualification"] };
+      }
+      return { ok: false, status: "fail", lines: [`ci: no completed run for ${revision}`] };
+    }
+    return {
+      ok: true,
+      status: "pass",
+      lines: completed.map((run) => `ci: ${run.name} ${run.conclusion}`),
+    };
+  }
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { check } from "./check.mjs";
 import { gateDecision, markWorkflowRead } from "./hook.mjs";
+import { REQUIRED_FILES } from "./manifest.mjs";
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const node = process.execPath;
@@ -37,19 +38,22 @@ test("the clean repository and both consumers pass", () => {
 });
 
 test("the adopted copies match the harness source and the lock", () => {
-  for (const rel of [".", "consumers/field-notes", "consumers/kiln"]) {
+  for (const rel of [".", "consumers/field-notes", "consumers/kiln", "consumers/relay", "consumers/harbor"]) {
     const root = path.join(repo, rel);
     const lock = JSON.parse(fs.readFileSync(path.join(root, "harness.lock"), "utf8"));
     if (lock.version !== fs.readFileSync(path.join(repo, "VERSION"), "utf8").trim()) {
       throw new Error(`${rel} is not pinned to VERSION`);
     }
-    for (const name of ["check.mjs", "hook.mjs"]) {
-      const adopted = path.join(root, ".harness", name);
-      if (!read(path.join("harness", name)).equals(fs.readFileSync(adopted))) {
-        throw new Error(`${rel} .harness/${name} drifted from harness/${name}`);
+    for (const pinned of REQUIRED_FILES) {
+      const adopted = path.join(root, pinned);
+      const source = pinned.startsWith(".harness/")
+        ? path.join(repo, "harness", pinned.slice(".harness/".length))
+        : path.join(repo, "harness", "repeated-mistakes.mdc");
+      if (!fs.readFileSync(source).equals(fs.readFileSync(adopted))) {
+        throw new Error(`${rel} ${pinned} drifted from the harness source`);
       }
-      if (lock.files[`.harness/${name}`] !== sha256(adopted)) {
-        throw new Error(`${rel} lock does not pin .harness/${name}`);
+      if (lock.files[pinned] !== sha256(adopted)) {
+        throw new Error(`${rel} lock does not pin ${pinned}`);
       }
     }
   }

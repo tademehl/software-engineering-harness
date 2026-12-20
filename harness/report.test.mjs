@@ -23,7 +23,7 @@ test("the instruction files match and name every check", () => {
   if (agents !== template) throw new Error("AGENTS.md drifted from harness/agents.md");
   const cloud = fs.readFileSync(path.join(repo, ".cursor", "CLOUD.md"), "utf8");
   const cloudTemplate = fs.readFileSync(path.join(repo, "harness", "cloud.md"), "utf8");
-  if (cloud !== cloudTemplate || !cloud.includes("cloud-entry: software-engineering-harness@0.11.0")) {
+  if (cloud !== cloudTemplate || !cloud.includes("cloud-entry: software-engineering-harness@0.11.1")) {
     throw new Error(".cursor/CLOUD.md drifted from harness/cloud.md");
   }
   if (checkNames().join() !== CHECK_NAMES.join()) throw new Error(`checks drifted: ${checkNames().join()}`);
@@ -52,7 +52,7 @@ test("the report keeps judgment and rejects a count", () => {
   }
 });
 
-test("a merged revision keeps the source branch, baseline, pull request, and visual fact", () => {
+test("a merged revision keeps the source branch, baseline, pull request, and visual fact", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-merge-"));
   const saved = {
     GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY,
@@ -108,8 +108,8 @@ test("a merged revision keeps the source branch, baseline, pull request, and vis
     if (developed.visual.previous !== null || developed.visual.changed !== false) throw new Error(JSON.stringify(developed.visual));
     const developedCheck = reportCheck(dir);
     if (!developedCheck.ok) throw new Error(developedCheck.lines.join("\n"));
-    const unseen = ciCheck(dir);
-    if (!unseen.ok || unseen.status !== "not-applicable" || !unseen.lines.some((line) => line.includes("no completed run"))) {
+    const unseen = await ciCheck(dir);
+    if (unseen.ok || unseen.status !== "fail" || !unseen.lines.some((line) => line.includes("no completed run"))) {
       throw new Error(unseen.lines.join("\n"));
     }
     const integrated = qualifyIntegration(dir, (merged) => {
@@ -153,6 +153,21 @@ test("a merged revision keeps the source branch, baseline, pull request, and vis
       throw new Error(JSON.stringify(contained));
     }
     if (contained.visual.previous !== null) throw new Error(JSON.stringify(contained.visual));
+    const shallow = fs.mkdtempSync(path.join(os.tmpdir(), "harness-shallow-"));
+    try {
+      git(["checkout", "main"]);
+      const cloned = spawnSync("git", ["clone", "--depth", "1", dir, shallow], { encoding: "utf8" });
+      if (cloned.status !== 0) throw new Error(cloned.stderr || cloned.stdout);
+      spawnSync("git", ["remote", "set-url", "origin", dir], { cwd: shallow, encoding: "utf8" });
+      const shallowFacts = verifiedFacts(shallow);
+      if (shallowFacts.branch !== "evidence" || shallowFacts.baseline !== main1 || shallowFacts.pr !== developed.pr) {
+        throw new Error(`shallow clone lost merge identity\n${JSON.stringify(shallowFacts)}`);
+      }
+      const shallowCheck = reportCheck(shallow);
+      if (!shallowCheck.ok) throw new Error(shallowCheck.lines.join("\n"));
+    } finally {
+      fs.rmSync(shallow, { recursive: true, force: true });
+    }
   } finally {
     restore();
     fs.rmSync(dir, { recursive: true, force: true });

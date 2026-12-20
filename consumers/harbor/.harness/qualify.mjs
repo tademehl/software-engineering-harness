@@ -11,7 +11,7 @@ function qualifyTree(root) {
   const own = spawnSync(process.execPath, [path.join(here, "audit.mjs"), root], {
     cwd: root,
     stdio: "inherit",
-    timeout: 600000,
+    timeout: 3600000,
   });
   let failed = own.status !== 0;
   for (const rel of walkProject(root).boundaries) {
@@ -19,12 +19,12 @@ function qualifyTree(root) {
     const result = spawnSync(process.execPath, [path.join(child, ".harness", "qualify.mjs")], {
       cwd: child,
       stdio: "inherit",
-      timeout: 600000,
+      timeout: 3600000,
     });
     if (result.status !== 0) failed = true;
   }
   if (fs.existsSync(path.join(root, "harness", "check.test.mjs"))) {
-    const tests = spawnSync(process.execPath, ["--test"], { cwd: root, stdio: "inherit", timeout: 600000 });
+    const tests = spawnSync(process.execPath, ["--test"], { cwd: root, stdio: "inherit", timeout: 3600000 });
     if (tests.status !== 0) failed = true;
   }
   return failed;
@@ -38,7 +38,7 @@ if (!failed) {
       cwd: dir,
       stdio: "inherit",
       env: { ...process.env, HARNESS_ON_INTEGRATION: "1" },
-      timeout: 600000,
+      timeout: 3600000,
     });
     return result.status ?? 1;
   });
